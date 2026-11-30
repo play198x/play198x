@@ -11,11 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- *(anim)* play Amiga ANIM operation-5 animations
+- Amiga ANIM animations play. `probe::identify` names them `Format::Anim`,
+  and `anim::Animation` plays them frame by frame. It supports operation 5
+  (byte vertical delta), the method Deluxe Paint and most players of the day
+  used, in every display mode `decode` handles, including HAM6 and Extra
+  Half-Brite, with palette changes between frames. Other operations, ANIM
+  brushes, embedded audio, changes of size or mode, and frames over
+  1,048,576 pixels are refused with a message that names the reason.
+  A damaged file is refused when it opens, not partway through playback.
+- `Animation` holds two frame buffers and never the whole animation. It
+  opens paused, plays with `tick(elapsed)` or `advance()`, stops on the last
+  frame, and goes back with `restart()`. Each frame is held for the time the
+  next frame's header gives. A file that gives no timing (every `reltime` 0)
+  plays at one frame per 1/60 s and reports `speed_set: false`, and
+  `set_forced_jiffies` sets a speed of your own.
 
-### Fixed
-
-- *(probe)* keep every existing Format variant's value
+`Format::Anim` comes after every existing variant, so their values are
+unchanged. This is an additive patch release; existing `0.4` Cargo
+requirements accept it.
 
 ## [0.4.4](https://github.com/play198x/play198x/compare/play198x-core-v0.4.3...play198x-core-v0.4.4) - 2026-11-30
 
