@@ -11,7 +11,7 @@
 //! | SCR | `mediaspec198x`, Spectrum default interpretation | Spectrum `standard` mode |
 //! | Koala | `mediaspec198x`, C64 default interpretation | C64 `multicolour-bitmap` mode |
 //! | Art Studio | `mediaspec198x`, C64 default interpretation | C64 `hires-bitmap` mode |
-//! | ILBM | the file's own CMAP chunk | Amiga OCS lores/hires mode, per CAMG |
+//! | ILBM | the file's own CMAP chunk, through HAM6 or Extra Half-Brite when CAMG names one | Amiga OCS lores/hires mode, per CAMG |
 //!
 //! **No palette constant appears in this module**, and none should. The
 //! Amiga is the one machine with no default table to look up, and that is not
@@ -346,35 +346,16 @@ fn ilbm(bytes: &[u8]) -> Result<Image, Error> {
         what: err.to_string(),
     })?;
 
-    let width = usize::from(picture.width);
-    let height = usize::from(picture.height);
-    let mut rgba = Vec::with_capacity(width * height * 4);
-
-    for y in 0..height {
-        for x in 0..width {
-            let index = *picture
-                .pixels
-                .get(y * width + x)
-                .ok_or_else(|| missing_pixel(x, y, FORMAT))?;
-
-            // A CMAP short of the planes' index range is the file's own
-            // inconsistency, and there is nothing here to fall back on: this
-            // machine has no fixed table, and inventing one would be exactly
-            // the palette constant this module must not contain. So it is an
-            // error that names the index, not a pixel quietly painted black.
-            let colour = picture
-                .palette
-                .get(usize::from(index))
-                .ok_or_else(|| Error::Decode {
-                    format: FORMAT,
-                    what: format!(
-                        "pixel index {index} has no CMAP entry; the file's palette holds {}",
-                        picture.palette.len()
-                    ),
-                })?;
-            rgba.extend_from_slice(&[colour[0], colour[1], colour[2], 0xFF]);
-        }
-    }
+    let mut rgba = Vec::new();
+    amiga_rgba(
+        &picture.pixels,
+        usize::from(picture.width),
+        picture.n_planes,
+        &picture.palette,
+        picture.camg,
+        FORMAT,
+        &mut rgba,
+    )?;
 
     Ok(Image {
         width: u32::from(picture.width),
@@ -384,6 +365,102 @@ fn ilbm(bytes: &[u8]) -> Result<Image, Error> {
         palette: picture.palette.iter().map(|&[r, g, b]| (r, g, b)).collect(),
         format: FORMAT,
     })
+}
+
+/// CAMG viewmode bit for hold-and-modify, `HAM` in `graphics/view.h`
+/// (Amiga ROM Kernel Reference Manual: Libraries and Devices, 1986).
+const CAMG_HAM: u32 = 0x800;
+/// CAMG viewmode bit for Extra Half-Brite, `EXTRA_HALFBRITE` in the same
+/// header.
+const CAMG_EXTRA_HALFBRITE: u32 = 0x80;
+
+/// Convert Amiga chunky pixel indices to RGBA8 in `rgba`, which is cleared
+/// first so a caller converting frame after frame reuses one buffer.
+///
+/// The CAMG viewmode word chooses the display mode:
+///
+/// - **Hold-and-modify** (`HAM`), from the Amiga Hardware Reference Manual
+///   (1989), "Hold-and-modify mode": planes 6 and 5 select what each pixel
+///   does. `00` takes colour register 0–15 from planes 4–1; `01`, `10` and
+///   `11` copy the pixel to the left and replace its blue, red or green with
+///   the four bits from planes 4–1. With five planes, plane 6 reads as 0. The
+///   manual treats the screen as "a modification of" `COLOR0`, so each line
+///   starts from palette entry 0. A modified 4-bit gun `v` becomes the 8-bit
+///   `v * 17`, the same scaling as `0xN` → `0xNN`. HAM needs five or six planes;
+///   8-plane HAM (an AGA mode) is refused.
+/// - **Extra Half-Brite** (`EXTRA_HALFBRITE`), from COMPUTE!'s *Inside Amiga
+///   Graphics* (1986): the low five bits select register 0–31, and a set sixth
+///   bit shifts that register's red, green and blue one place right. The CMAP
+///   holds 8-bit guns, so each is halved as `c >> 1`.
+/// - Otherwise each index names a CMAP entry directly.
+///
+/// An index with no CMAP entry is an error naming it, as everywhere else here.
+pub(crate) fn amiga_rgba(
+    pixels: &[u8],
+    width: usize,
+    n_planes: u8,
+    palette: &[[u8; 3]],
+    camg: u32,
+    format: Format,
+    rgba: &mut Vec<u8>,
+) -> Result<(), Error> {
+    // A CMAP short of the planes' index range is the file's own
+    // inconsistency, and there is nothing here to fall back on: this
+    // machine has no fixed table, and inventing one would be exactly
+    // the palette constant this module must not contain. So it is an
+    // error that names the index, not a pixel quietly painted black.
+    let entry = |index: u8| {
+        palette
+            .get(usize::from(index))
+            .copied()
+            .ok_or_else(|| Error::Decode {
+                format,
+                what: format!(
+                    "pixel index {index} has no CMAP entry; the file's palette holds {}",
+                    palette.len()
+                ),
+            })
+    };
+
+    rgba.clear();
+    rgba.reserve(pixels.len() * 4);
+
+    if camg & CAMG_HAM != 0 {
+        if !(5..=6).contains(&n_planes) {
+            return Err(Error::Decode {
+                format,
+                what: format!(
+                    "hold-and-modify with {n_planes} planes is not supported; HAM6 uses 5 or 6"
+                ),
+            });
+        }
+        for row in pixels.chunks(width.max(1)) {
+            let mut colour = entry(0)?;
+            for &pixel in row {
+                let value = pixel & 0x0F;
+                let gun = (value << 4) | value;
+                match (pixel >> 4) & 0b11 {
+                    0b00 => colour = entry(value)?,
+                    0b01 => colour[2] = gun,
+                    0b10 => colour[0] = gun,
+                    _ => colour[1] = gun,
+                }
+                rgba.extend_from_slice(&[colour[0], colour[1], colour[2], 0xFF]);
+            }
+        }
+        return Ok(());
+    }
+
+    let half_brite = camg & CAMG_EXTRA_HALFBRITE != 0;
+    for &pixel in pixels {
+        let colour = if half_brite && pixel & 0x20 != 0 {
+            entry(pixel & 0x1F)?.map(|gun| gun >> 1)
+        } else {
+            entry(pixel)?
+        };
+        rgba.extend_from_slice(&[colour[0], colour[1], colour[2], 0xFF]);
+    }
+    Ok(())
 }
 
 /// The Amiga screen mode an ILBM's CAMG viewmode word names.
