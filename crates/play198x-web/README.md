@@ -1,7 +1,7 @@
 # @play198x/web
 
-Decode retro computer image files and play tracker music, in the browser or in a
-build step. WebAssembly, no dependencies, nothing uploaded anywhere.
+Decode retro computer image files, play Amiga animations and play tracker music,
+in the browser or in a build step. WebAssembly, no dependencies, nothing uploaded anywhere.
 
 This is the browser build of [`play198x-core`](https://crates.io/crates/play198x-core),
 the library behind [Play198x](https://github.com/play198x/play198x) — a media
@@ -16,7 +16,8 @@ player for vintage formats.
 | PSID (`.sid`, callable and ROM-free) | Commodore 64 |
 | Koala Painter | Commodore 64 |
 | Advanced Art Studio | Commodore 64 |
-| ILBM / IFF | Commodore Amiga |
+| ILBM / IFF, including HAM and Extra Half-Brite | Commodore Amiga |
+| ANIM / IFF animation (operation 5, the Deluxe Paint method) | Commodore Amiga |
 | ProTracker module (`.mod`) | Commodore Amiga |
 
 Files may be plain, inside a ZIP, or inside an Amiga ADF disk image — PowerPacked
@@ -48,7 +49,7 @@ image.free();
 
 `free()` isn't cleanup you can skip. Every object this package hands back —
 `Probed`, `DecodedImage`, `ImageMeta`, `ModuleMeta`, `AyMeta`, `Container`,
-`Player` — holds
+`Player`, `Animation` — holds
 `wasm-bindgen`-managed memory on the wasm side, and JavaScript's garbage
 collector cannot see it: it only knows about the small JS object wrapping a
 pointer, not what that pointer holds in linear memory. Call `free()` once you
@@ -211,6 +212,82 @@ check in the example above: compare `view.buffer` against a fresh
 `wasmMemory().buffer`, and rebuild the view when they differ. That comparison
 costs nothing (it is not an allocation, just a reference test) and is cheap
 enough to run on every `render` call.
+
+### Playing an animation
+
+`probe` names an Amiga ANIM `anim`. `decode_image` refuses one; open it as an
+`Animation` instead. It opens paused, on its first frame, and your code drives
+the clock: pass the milliseconds since the last call to `tick`, and redraw when
+it returns `true`.
+
+```js
+import init, { probe, Animation, wasmMemory } from '@play198x/web';
+
+await init();
+
+const bytes = new Uint8Array(await file.arrayBuffer());
+if (bytes.length > Animation.maxInputBytes()) throw new Error('too large');
+if (probe(bytes)?.format !== 'anim') throw new Error('not an animation');
+
+const anim = new Animation(bytes);
+const canvas = document.querySelector('canvas');
+canvas.width = anim.width;
+canvas.height = anim.height;
+const context = canvas.getContext('2d');
+
+let image;
+function draw() {
+  if (!image || image.data.buffer !== wasmMemory().buffer) {
+    const view = new Uint8ClampedArray(wasmMemory().buffer, anim.rgbaPtr(), anim.rgbaLen());
+    image = new ImageData(view, anim.width, anim.height);
+  }
+  context.putImageData(image, 0, 0);
+}
+
+const loop = true;
+let last = performance.now();
+let held = 0; // ms the frame on screen has been shown
+function frame(now) {
+  const elapsed = now - last;
+  last = now;
+  if (anim.tick(elapsed)) {
+    draw();
+    held = 0;
+  } else {
+    held += elapsed;
+  }
+  // Playback stops on the last frame; hold it for its own time, then loop.
+  if (loop && anim.atEnd && held >= (anim.frameJiffies * 1000) / 60) {
+    anim.restart();
+    draw();
+    anim.setPlaying(true);
+    held = 0;
+  }
+  requestAnimationFrame(frame);
+}
+
+draw();
+anim.setPlaying(true);
+requestAnimationFrame(frame);
+```
+
+- **Check the size first.** `maxInputBytes()` is 16 MiB. The constructor checks
+  it too, but by then wasm-bindgen has already copied the bytes into wasm
+  memory. At that size, plus the decoder's 8 MiB working set at its largest
+  frame, an animation holds about 24 MiB.
+- **The frame never moves.** `rgbaPtr()` points at a buffer the animation
+  refills in place, so one `ImageData` over a view of it serves every frame,
+  with no copy or allocation per frame. Like `Player`'s views, it detaches if
+  wasm memory grows; the `buffer` check above rebuilds it. `anim.rgba` copies
+  the frame out instead, if you'd rather not hold a view.
+- **No seeking.** The decoder keeps two frame buffers, not the whole
+  animation, so the way back is `restart()`. Whether to loop is your call: the
+  file doesn't say, so stop or restart when `atEnd`.
+- **Some files don't set their own speed.** When `speedSet` is false, every
+  frame's timing is 0 and it plays at 60 frames a second. On the original
+  disks the speed was given on the player's command line, so offer a control:
+  `setForcedJiffies(n)` holds every frame for `n` sixtieths of a second, and
+  `setForcedJiffies(0)` goes back to the file's timing.
 
 ### Two things worth knowing
 
