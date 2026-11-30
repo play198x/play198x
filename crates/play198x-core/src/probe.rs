@@ -70,9 +70,6 @@ pub enum Format {
     ArtStudio,
     /// Amiga IFF interleaved bitmap.
     Ilbm,
-    /// Amiga IFF animation: an ILBM frame followed by delta frames. Played
-    /// with [`crate::anim::Animation`], not decoded as a still.
-    Anim,
     /// ProTracker module.
     ProTracker,
     /// ZXAY/EMUL `.ay` tune: Z80 code and data for a 128K Spectrum host to
@@ -84,6 +81,12 @@ pub enum Format {
     /// Commodore SID tune container. Identification is always available;
     /// callable playback is behind the optional `sid` feature.
     Sid,
+    /// Amiga IFF animation: an ILBM frame followed by delta frames. Played
+    /// with [`crate::anim::Animation`], not decoded as a still.
+    ///
+    /// Last, as every new variant must be: inserting one earlier renumbers
+    /// the variants after it, which breaks a caller casting with `as`.
+    Anim,
 }
 
 /// How much the evidence behind an identification is worth.
