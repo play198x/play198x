@@ -44,6 +44,9 @@ pub struct Anhd {
     pub interleave: u8,
     pub bits: u32,
     pub reltime: u32,
+    /// Fill `pad0` and the trailing pad with non-zero bytes, as writers that
+    /// never cleared the header did.
+    pub pad_junk: bool,
 }
 
 impl Anhd {
@@ -54,6 +57,7 @@ impl Anhd {
             interleave: 0,
             bits: 0,
             reltime,
+            pad_junk: false,
         }
     }
 
@@ -63,7 +67,56 @@ impl Anhd {
         p[14..18].copy_from_slice(&self.reltime.to_be_bytes());
         p[18] = self.interleave;
         p[20..24].copy_from_slice(&self.bits.to_be_bytes());
+        if self.pad_junk {
+            p[19] = 0xA5;
+            p[24..].fill(0x5A);
+        }
         p
+    }
+}
+
+/// One op in an operation-5 column, as the ANIM specification lists them.
+#[derive(Debug, Clone)]
+pub enum Op {
+    /// `n` (1..=0x7F): move down `n` rows.
+    Skip(u8),
+    /// `0, count, value`: write `value` into `count` rows.
+    Same(u8, u8),
+    /// `0x80 | len`, then the bytes: write one per row.
+    Uniq(Vec<u8>),
+}
+
+/// An operation-5 `DLTA`: sixteen plane pointers, then each present plane's
+/// op lists, one list per byte column. `None` leaves a plane unchanged.
+pub fn dlta(planes: &[Option<Vec<Vec<Op>>>]) -> Vec<u8> {
+    let mut out = vec![0u8; 64];
+    for (plane, columns) in planes.iter().enumerate() {
+        let Some(columns) = columns else { continue };
+        let at = u32::try_from(out.len()).unwrap();
+        out[plane * 4..plane * 4 + 4].copy_from_slice(&at.to_be_bytes());
+        for ops in columns {
+            out.push(u8::try_from(ops.len()).unwrap());
+            for op in ops {
+                match op {
+                    Op::Skip(n) => out.push(*n),
+                    Op::Same(count, value) => out.extend_from_slice(&[0, *count, *value]),
+                    Op::Uniq(bytes) => {
+                        out.push(0x80 | u8::try_from(bytes.len()).unwrap());
+                        out.extend_from_slice(bytes);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A delta frame applying `dlta` with the accepted header shape.
+pub fn delta(reltime: u32, dlta: Vec<u8>) -> DeltaFrame {
+    DeltaFrame {
+        anhd: Anhd::op5(reltime),
+        extra: Vec::new(),
+        dlta: Some(dlta),
     }
 }
 

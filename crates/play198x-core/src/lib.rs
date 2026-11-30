@@ -1,8 +1,8 @@
 //! Open, identify and render retro media.
 //!
 //! The crate takes bytes from a plain file, a ZIP archive or an Amiga disk
-//! image, works out what they are, and produces either an RGBA image or a
-//! ProTracker module that plays.
+//! image, works out what they are, and produces an RGBA image, an animation
+//! that plays frame by frame, or a ProTracker module that plays.
 //!
 //! Nothing here panics on bad input, holds global state, or assumes a main
 //! thread: the crate is built for an FFI boundary and for thumbnailers running
@@ -21,6 +21,7 @@
 // allowed to reach for `unsafe` on the strength of that.
 #![forbid(unsafe_code)]
 
+pub mod anim;
 pub mod container;
 pub mod decode;
 pub mod engine;

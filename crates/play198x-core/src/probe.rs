@@ -11,6 +11,7 @@
 //! |---|---|---|
 //! | ProTracker | a recognised magic at offset 1080 | [`Confidence::Certain`] |
 //! | ILBM | `FORM` at 0 and `ILBM` at 8 | [`Confidence::Certain`] |
+//! | ANIM | `FORM` at 0 and `ANIM` at 8 | [`Confidence::Certain`] |
 //! | `.ay` | `ZXAY` at 0, `EMUL` at 4, and at least [`AY_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | PSID/RSID | `PSID` or `RSID` at 0 and at least [`SID_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | Koala | load address `0x6000` **and** length 10,003 | [`Confidence::Certain`] |
@@ -69,6 +70,9 @@ pub enum Format {
     ArtStudio,
     /// Amiga IFF interleaved bitmap.
     Ilbm,
+    /// Amiga IFF animation: an ILBM frame followed by delta frames. Played
+    /// with [`crate::anim::Animation`], not decoded as a still.
+    Anim,
     /// ProTracker module.
     ProTracker,
     /// ZXAY/EMUL `.ay` tune: Z80 code and data for a 128K Spectrum host to
@@ -129,6 +133,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 
     if is_ilbm(bytes) {
         return Some((Format::Ilbm, Confidence::Certain));
+    }
+
+    if is_form(bytes, b"ANIM") {
+        return Some((Format::Anim, Confidence::Certain));
     }
 
     // `ZXAY` plus `EMUL`, eight bytes of magic in fixed positions, and the
@@ -206,10 +214,13 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 /// Calling `decode` instead would parse the whole image to answer a question
 /// about its first twelve bytes.
 fn is_ilbm(bytes: &[u8]) -> bool {
+    is_form(bytes, b"ILBM")
+}
+
+/// Whether these bytes open an EA-IFF-85 `FORM` of type `form_type`.
+fn is_form(bytes: &[u8], form_type: &[u8; 4]) -> bool {
     bytes.first_chunk::<4>() == Some(b"FORM")
-        && bytes
-            .get(8..12)
-            .is_some_and(|form_type| form_type == b"ILBM")
+        && bytes.get(8..12).is_some_and(|found| found == form_type)
 }
 
 /// The C64 load address in the first two bytes, little-endian, if there are two.

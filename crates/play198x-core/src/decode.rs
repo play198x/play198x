@@ -76,6 +76,13 @@ pub fn image(bytes: &[u8], format: Format) -> Result<Image, Error> {
         Format::Koala => koala(bytes),
         Format::ArtStudio => art_studio(bytes),
         Format::Ilbm => ilbm(bytes),
+        // An animation is a sequence of frames with its own clock, so it is
+        // played rather than decoded as one picture.
+        Format::Anim => Err(Error::Decode {
+            format,
+            what: "an ANIM is a sequence of frames, not one picture; use `anim::Animation`"
+                .to_owned(),
+        }),
         // A module is played, not displayed. Routed here rather than left to a
         // catch-all so that adding a picture format to `Format` is a compile
         // error in this match instead of a silent "not an image".
@@ -361,7 +368,7 @@ fn ilbm(bytes: &[u8]) -> Result<Image, Error> {
         width: u32::from(picture.width),
         height: u32::from(picture.height),
         rgba,
-        pixel_aspect: pixel_aspect(amiga_mode(&picture, FORMAT)?),
+        pixel_aspect: amiga_pixel_aspect(picture.camg, FORMAT)?,
         palette: picture.palette.iter().map(|&[r, g, b]| (r, g, b)).collect(),
         format: FORMAT,
     })
@@ -463,7 +470,7 @@ pub(crate) fn amiga_rgba(
     Ok(())
 }
 
-/// The Amiga screen mode an ILBM's CAMG viewmode word names.
+/// The pixel aspect of the Amiga screen mode a CAMG viewmode word names.
 ///
 /// The BMHD's own `xAspect`/`yAspect` are **not** used, for two reasons. They
 /// are a display aspect (10:11 for lores PAL) rather than the mode-relative
@@ -475,12 +482,13 @@ pub(crate) fn amiga_rgba(
 /// PAL against NTSC is a question about how many lines are visible, not about
 /// pixel shape — the spec gives the two the same aspect — and an ILBM states
 /// its own height, so the choice below cannot change the answer.
-fn amiga_mode(
-    picture: &format198x_commodore_amiga_ilbm::Ilbm,
-    format: Format,
-) -> Result<&'static ScreenMode, Error> {
+pub(crate) fn amiga_pixel_aspect(camg: u32, format: Format) -> Result<(u32, u32), Error> {
+    amiga_mode(camg, format).map(pixel_aspect)
+}
+
+fn amiga_mode(camg: u32, format: Format) -> Result<&'static ScreenMode, Error> {
     let machine = machine("commodore-amiga-ocs", format)?;
-    let hires = picture.camg & format198x_commodore_amiga_ilbm::CAMG_HIRES != 0;
+    let hires = camg & format198x_commodore_amiga_ilbm::CAMG_HIRES != 0;
     mode(
         machine,
         if hires { "hires-pal" } else { "lores-pal" },
