@@ -7,6 +7,8 @@
 //! nothing about playback.
 #![allow(dead_code, clippy::unwrap_used)]
 
+pub mod anim;
+
 use format198x_commodore_amiga_mod::Module;
 
 /// One sample slot, in the terms the file header stores.
