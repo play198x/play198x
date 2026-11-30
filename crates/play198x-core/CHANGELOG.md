@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.5](https://github.com/play198x/play198x/compare/play198x-core-v0.4.4...play198x-core-v0.4.5) - 2026-11-30
+
+### Added
+
+- *(anim)* play Amiga ANIM operation-5 animations
+
+### Fixed
+
+- *(probe)* keep every existing Format variant's value
+
 ## [0.4.4](https://github.com/play198x/play198x/compare/play198x-core-v0.4.3...play198x-core-v0.4.4) - 2026-11-30
 
 ### Added
