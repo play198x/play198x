@@ -456,6 +456,28 @@ impl Container {
         Ok(Self { inner, entries })
     }
 
+    /// What the bytes turned out to be: `"zip"`, `"adf"` or `"plain"` — the
+    /// core's own sniffing, so a shell never repeats it. An ADF has no magic
+    /// number, only a length, and a second copy of that rule would drift.
+    ///
+    /// A shell uses it to open an entry that is itself a container — a TOSEC
+    /// ZIP holding an Amiga disk image — by constructing a `Container` over
+    /// the entry's bytes and checking it is not `"plain"`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn kind(&self) -> String {
+        use play198x_core::container::Container as Core;
+        match &self.inner {
+            Core::Zip(_) => "zip",
+            Core::Adf(_) => "adf",
+            Core::Plain(_) | Core::PlainBytes(..) => "plain",
+            // The core may grow container kinds; one this shell has not
+            // named crosses as `unknown` rather than as something it is not.
+            _ => "unknown",
+        }
+        .to_owned()
+    }
+
     /// How many entries the container holds.
     #[wasm_bindgen(getter)]
     #[must_use]
