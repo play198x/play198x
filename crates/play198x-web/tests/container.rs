@@ -129,6 +129,24 @@ fn a_zip_is_opened_once_and_every_entry_reads_back() {
 }
 
 #[wasm_bindgen_test]
+fn kind_says_what_the_bytes_are_so_a_nested_archive_can_be_opened() {
+    let inner = build_stored_zip(&[("tune.mod", b"inner bytes")]);
+    let outer = build_stored_zip(&[("disk.zip", &inner), ("notes.txt", b"plain words")]);
+    let container = Container::new(outer, "outer.zip").unwrap();
+    assert_eq!(container.kind(), "zip");
+
+    // An entry that is itself an archive opens as one…
+    let nested = Container::new(container.read("disk.zip").unwrap(), "disk.zip").unwrap();
+    assert_eq!(nested.kind(), "zip");
+    assert_eq!(nested.entry_path(0).as_deref(), Some("tune.mod"));
+    assert_eq!(nested.read("tune.mod").unwrap(), b"inner bytes");
+
+    // …and an entry that is not is a plain container of itself.
+    let plain = Container::new(container.read("notes.txt").unwrap(), "notes.txt").unwrap();
+    assert_eq!(plain.kind(), "plain");
+}
+
+#[wasm_bindgen_test]
 fn indices_past_the_entry_count_are_undefined_not_a_panic() {
     let zip = build_stored_zip(&[("only.mod", b"x")]);
     let container = Container::new(zip, "disk.zip").unwrap();

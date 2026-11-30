@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2] - 2026-11-30
+
+### Added
+
+- `Container.kind` says what the bytes turned out to be: `zip`, `adf` or
+  `plain`. A shell can open an entry that is itself an archive — a TOSEC ZIP
+  holding an Amiga disk image — by opening the entry's bytes as a `Container`
+  and checking that it is not `plain`, without repeating the core's sniffing.
+
 ## [0.3.1] - 2026-11-30
 
 ### Added
