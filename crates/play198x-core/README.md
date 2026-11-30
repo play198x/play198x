@@ -1,8 +1,9 @@
 # play198x-core
 
 Open, identify and render retro media: Sinclair Spectrum, Commodore 64 and
-Commodore Amiga images, ProTracker modules, Spectrum `.ay` tunes, and callable
-ROM-free PSID tunes (playback behind the `ay` and `sid` features).
+Commodore Amiga images (including HAM and Extra Half-Brite), Amiga ANIM
+animations, ProTracker modules, Spectrum `.ay` tunes, and callable ROM-free PSID
+tunes (playback behind the `ay` and `sid` features).
 
 The library takes a path, works out what the bytes are, and hands back either an
 RGBA image or a module you can play. It is the engine underneath the Play198x
@@ -18,6 +19,11 @@ directly.
   says how confident it is. A 6912-byte file is only *probably* a Spectrum
   screen; a ProTracker module's magic number is certain.
 - **Decodes images to RGBA** and modules to a playable song.
+- **Plays Amiga ANIM animations** frame by frame: operation 5 (byte vertical
+  delta), the method Deluxe Paint and most players of the day used. Other
+  ANIM methods, embedded audio and changes of geometry are refused by name.
+  `anim::Animation` keeps two frame buffers and never holds the whole
+  animation; it has restart but no random access.
 - **Plays a module** through a pull-based engine that never owns an audio
   device: you ask it for frames, and it fills your buffer without allocating.
 
@@ -34,7 +40,7 @@ one — a virtual 128K Spectrum running the tune's own Z80 code, driving an
 AY-3-8910 — lives here behind the optional `ay` feature. Callable PSID uses
 Emu198x's published 6502 and SID cores behind `sid`; both are off by default so
 a picture consumer acquires neither CPU nor sound chip.
-Animation formats are not here either.
+Animation formats other than ANIM operation 5 are not here either.
 
 ## Design constraints
 
