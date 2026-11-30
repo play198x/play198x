@@ -58,7 +58,9 @@ use crate::decode::{amiga_pixel_aspect, amiga_rgba};
 use crate::{Error, probe::Format};
 
 /// The most pixels an animation may have. Two planar buffers, a chunky
-/// frame and an RGBA frame at this size and eight planes take about 7 MiB.
+/// frame and an RGBA frame at this size and eight planes take 7 MiB, and
+/// [`Animation::restart`] holds one more planar frame (1 MiB) while it
+/// decodes the initial frame again.
 pub const MAX_PIXELS: u32 = 1_048_576;
 
 const FORMAT: Format = Format::Anim;
@@ -145,12 +147,16 @@ impl Animation {
         let initial_palette = first.palette().to_vec();
 
         // Every delta once, so damage is refused here and not mid-playback.
-        let mut dry = [first.clone(), first.clone()];
-        for (number, delta) in layout.deltas.iter().enumerate() {
-            let [_, other] = &mut dry;
-            apply(other, &bytes[delta.dlta.clone()])
-                .map_err(|what| refuse(format!("delta frame {}: {what}", number + 1)))?;
-            dry.swap(0, 1);
+        // Scoped so the two scratch buffers are freed before the frame
+        // buffers and the rendered frame are allocated.
+        {
+            let mut dry = [first.clone(), first.clone()];
+            for (number, delta) in layout.deltas.iter().enumerate() {
+                let [_, other] = &mut dry;
+                apply(other, &bytes[delta.dlta.clone()])
+                    .map_err(|what| refuse(format!("delta frame {}: {what}", number + 1)))?;
+                dry.swap(0, 1);
+            }
         }
 
         let mut animation = Self {
@@ -288,7 +294,15 @@ impl Animation {
     pub fn restart(&mut self) -> Result<(), Error> {
         let first = ilbm::decode_planar(&self.bytes[self.initial.clone()])
             .map_err(|err| refuse(format!("initial frame: {err}")))?;
-        self.buffers = [first.clone(), first];
+        // Copied into the buffers already held rather than replacing them, so
+        // restarting holds one extra frame for a moment, not two.
+        for buffer in &mut self.buffers {
+            for plane in 0..first.n_planes() {
+                if let (Some(to), Some(from)) = (buffer.plane_mut(plane), first.plane(plane)) {
+                    to.copy_from_slice(from);
+                }
+            }
+        }
         self.palette.clone_from(&self.initial_palette);
         self.index = 0;
         self.elapsed = 0;
@@ -445,24 +459,38 @@ fn initial_frame(
     frame: &[Chunk],
     whole: Range<usize>,
 ) -> Result<(Range<usize>, Vec<u8>, u32), Error> {
-    let bmhd = frame
-        .iter()
-        .find(|chunk| &chunk.id == b"BMHD")
-        .and_then(|chunk| bytes.get(chunk.payload.clone()))
-        .filter(|payload| payload.len() >= 10)
-        .ok_or_else(|| refuse("initial frame has no BMHD"))?;
-    let width = u64::from(u16::from_be_bytes([bmhd[0], bmhd[1]]));
-    let height = u64::from(u16::from_be_bytes([bmhd[2], bmhd[3]]));
-    let pixels = width * height;
-    if pixels > u64::from(MAX_PIXELS) {
-        return Err(refuse(format!(
-            "{width}x{height} is {pixels} pixels, above the {MAX_PIXELS}-pixel animation limit"
-        )));
+    // The ILBM decoder takes the last BMHD before BODY and the last CAMG, so
+    // the geometry compared against later frames is that one, and every BMHD
+    // is held to the pixel limit: checking only the first would let a second,
+    // larger one through to the allocation.
+    let mut bmhd: Option<&[u8]> = None;
+    for chunk in frame {
+        if &chunk.id == b"BODY" {
+            break;
+        }
+        if &chunk.id != b"BMHD" {
+            continue;
+        }
+        let payload = bytes
+            .get(chunk.payload.clone())
+            .filter(|payload| payload.len() >= 10)
+            .ok_or_else(|| refuse("initial frame's BMHD is too short"))?;
+        let width = u64::from(u16::from_be_bytes([payload[0], payload[1]]));
+        let height = u64::from(u16::from_be_bytes([payload[2], payload[3]]));
+        let pixels = width * height;
+        if pixels > u64::from(MAX_PIXELS) {
+            return Err(refuse(format!(
+                "{width}x{height} is {pixels} pixels, above the {MAX_PIXELS}-pixel animation limit"
+            )));
+        }
+        bmhd = Some(payload);
     }
+    let bmhd = bmhd.ok_or_else(|| refuse("initial frame has no BMHD"))?;
     let camg = frame
         .iter()
-        .find(|chunk| &chunk.id == b"CAMG")
-        .and_then(|chunk| read_u32(bytes, chunk.payload.start).filter(|_| chunk.payload.len() >= 4))
+        .rev()
+        .find(|chunk| &chunk.id == b"CAMG" && chunk.payload.len() >= 4)
+        .and_then(|chunk| read_u32(bytes, chunk.payload.start))
         .unwrap_or(0);
     Ok((whole, bmhd[..10].to_vec(), camg))
 }
