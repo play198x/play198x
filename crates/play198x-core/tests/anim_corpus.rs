@@ -15,8 +15,16 @@
 //!   transparent colour see-through, as for a brush, where a screen shows
 //!   it as the opaque colour it is and `decode::Image` is always opaque.
 //!
-//! Every file that differs must be listed in [`EXPLAINED`] with the reason;
-//! anything else fails the comparison.
+//! One difference from FFmpeg is known and modelled rather than excused by
+//! name. FFmpeg computes an Extra Half-Brite file's half-bright colours once,
+//! from the first CMAP, so they go stale when a later frame changes the
+//! palette; the hardware halves the registers it holds, as this crate does.
+//! In an EHB file a differing pixel is accepted only when, for one register
+//! `i`, ours is half the current colour `i` and FFmpeg's is half the first
+//! palette's colour `i`. Every other pixel must match, so a bug anywhere else
+//! in those files still fails. `ffmpeg_keeps_stale_half_brite_colours` shows
+//! FFmpeg's behaviour on a constructed file, and the full run asserts real
+//! files exercise the model.
 //!
 //! Each TOSEC entry is a ZIP holding an ADF. Both open through this crate's
 //! own container layer, so the sweep sees what a user dropping the same file
@@ -68,16 +76,21 @@ const ARCHIVE: &str =
 /// decodes as 64, 36 and 21 frames.
 const KNOWN_DISK: &str = "'copter Animation (19xx)(Taylor, Dave).zip";
 
-/// Archives whose frames are known to differ from FFmpeg, and why. A prefix
-/// of the TOSEC name, so every copy of the same work is covered.
-const EXPLAINED: &[(&str, &str)] = &[(
-    "Buzzed (1990)(Robinson, James M.)",
-    "Extra Half-Brite with palette changes: FFmpeg computes the half-brite \
-     colours once, from the first CMAP, so they go stale when a later frame \
-     changes the palette; the hardware halves the registers it holds, as this \
-     crate does. `ffmpeg_keeps_stale_half_brite_colours` shows it on a \
-     constructed file.",
-)];
+/// CAMG `EXTRA_HALFBRITE` and `HAM` (`graphics/view.h`).
+const CAMG_EXTRA_HALFBRITE: u32 = 0x80;
+const CAMG_HAM: u32 = 0x800;
+
+/// Whether a pixel that differs is FFmpeg's stale half-brite colour: for one
+/// register `i`, ours is half the current colour and FFmpeg's half the
+/// first palette's.
+fn stale_half_brite(theirs: &[u8], ours: &[u8], first: &[[u8; 3]], current: &[[u8; 3]]) -> bool {
+    let half = |c: [u8; 3]| c.map(|gun| gun >> 1);
+    first
+        .iter()
+        .zip(current)
+        .take(32)
+        .any(|(&was, &now)| ours[..3] == half(now) && theirs[..3] == half(was))
+}
 
 /// A file whose every `ANHD` was written uninitialised — interleave 149,
 /// bits `0x950a`, non-zero pad — which the spec reads as operation 5 store.
@@ -464,6 +477,9 @@ struct Comparison {
     /// Pixels FFmpeg made transparent that match in colour, summed over
     /// frames.
     transparent: usize,
+    /// Pixels that differ only as FFmpeg's stale half-brite colour, summed
+    /// over frames.
+    stale: usize,
 }
 
 /// Decode every frame of `bytes` with both decoders and compare them as they
@@ -489,6 +505,9 @@ fn compare(ffmpeg: &Path, bytes: &[u8], scratch: &Path) -> Option<Comparison> {
         .unwrap();
     let mut stdout = child.stdout.take().unwrap();
     let mut frame = vec![0u8; animation.rgba().len()];
+    let first_palette = animation.palette().to_vec();
+    let camg = animation.info().camg;
+    let half_brite = camg & CAMG_EXTRA_HALFBRITE != 0 && camg & CAMG_HAM == 0;
     let mut result = Comparison {
         ours: animation.info().frames,
         ..Comparison::default()
@@ -509,7 +528,12 @@ fn compare(ffmpeg: &Path, bytes: &[u8], scratch: &Path) -> Option<Comparison> {
             .zip(animation.rgba().as_chunks::<4>().0)
         {
             if theirs[..3] != ours[..3] {
-                differ += 1;
+                if half_brite && stale_half_brite(theirs, ours, &first_palette, animation.palette())
+                {
+                    result.stale += 1;
+                } else {
+                    differ += 1;
+                }
             } else if theirs[3] != ours[3] {
                 result.transparent += 1;
             }
@@ -533,8 +557,8 @@ struct Differential {
     frames: usize,
     identical: usize,
     mismatched: Vec<String>,
-    unexplained: Vec<String>,
     transparent: Vec<String>,
+    stale: Vec<String>,
     counts_differ: Vec<String>,
     named: BTreeMap<String, bool>,
 }
@@ -554,20 +578,20 @@ fn frames_match_ffmpeg() {
         };
         diff.compared += 1;
         diff.frames += result.ours;
-        let identical = result.first_mismatch.is_none() && result.ours == result.theirs;
+        let identical =
+            result.first_mismatch.is_none() && result.stale == 0 && result.ours == result.theirs;
         diff.identical += usize::from(identical);
         if let Some((frame, pixels)) = result.first_mismatch {
-            let line = format!(
+            diff.mismatched.push(format!(
                 "{archive}\t{entry}\tframe {frame}: {pixels} pixels differ; {} of {} frames match",
                 result.matched, result.theirs
-            );
-            if !EXPLAINED
-                .iter()
-                .any(|(prefix, _)| archive.starts_with(prefix))
-            {
-                diff.unexplained.push(line.clone());
-            }
-            diff.mismatched.push(line);
+            ));
+        }
+        if result.stale > 0 {
+            diff.stale.push(format!(
+                "{archive}\t{entry}\t{} pixels across all frames",
+                result.stale
+            ));
         }
         if result.transparent > 0 {
             diff.transparent.push(format!(
@@ -607,9 +631,12 @@ fn frames_match_ffmpeg() {
     for line in &diff.transparent {
         println!("  {line}");
     }
-    println!("explained differences:");
-    for (prefix, why) in EXPLAINED {
-        println!("  {prefix}: {why}");
+    println!(
+        "FFmpeg's stale half-brite colour, all else matching ({}):",
+        diff.stale.len()
+    );
+    for line in &diff.stale {
+        println!("  {line}");
     }
     println!("frame counts differ ({}):", diff.counts_differ.len());
     for line in &diff.counts_differ {
@@ -619,9 +646,9 @@ fn frames_match_ffmpeg() {
 
     assert!(diff.compared > 0, "nothing was compared");
     assert!(
-        diff.unexplained.is_empty(),
-        "unexplained differences: {:#?}",
-        diff.unexplained
+        diff.mismatched.is_empty(),
+        "differences from FFmpeg: {:#?}",
+        diff.mismatched
     );
     assert!(
         diff.counts_differ.is_empty(),
@@ -629,6 +656,10 @@ fn frames_match_ffmpeg() {
         diff.counts_differ
     );
     if std::env::var_os("PLAY198X_ANIM_ONLY").is_none() {
+        assert!(
+            !diff.stale.is_empty(),
+            "no real file exercised the half-brite palette-change model"
+        );
         assert_eq!(
             diff.named.len(),
             4,
@@ -643,7 +674,7 @@ fn frames_match_ffmpeg() {
     );
 }
 
-/// The controlled case behind the `EXPLAINED` entry: an Extra Half-Brite
+/// The controlled case behind the stale half-brite model: an Extra Half-Brite
 /// animation whose second frame changes colour 1 and no pixels. Pixel 0 is
 /// colour 1 at half brightness, pixel 1 is colour 1.
 #[test]
