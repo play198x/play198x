@@ -69,6 +69,18 @@ fn the_render_path_never_calls_wbindgen_malloc() {
          this is the exact per-call malloc/copy/copy-back/free the \
          allocation-free design exists to avoid. Generated body:\n{render_fn}"
     );
+
+    // An animation shell makes these calls every display frame, so they are
+    // held to the same rule: nothing crosses but numbers and booleans.
+    for signature in ["tick(elapsed_ms)", "advance()", "rgbaPtr()", "rgbaLen()"] {
+        let body = extract_method(&glue, signature).unwrap_or_else(|| {
+            panic!("generated glue has no `{signature}` method on Animation — update this guard")
+        });
+        assert!(
+            !body.contains("__wbindgen_malloc"),
+            "Animation.{signature}'s generated JS glue allocates on every call. Generated body:\n{body}"
+        );
+    }
 }
 
 /// Slice out one method's body from wasm-bindgen's generated JS class: from

@@ -55,6 +55,7 @@ fn format_name(format: Format) -> &'static str {
         Format::Koala => "koala",
         Format::ArtStudio => "art-studio",
         Format::Ilbm => "ilbm",
+        Format::Anim => "anim",
         Format::ProTracker => "protracker",
         // `Format::Ay` is not behind the core's `ay` feature (identifying
         // one needs no Z80), and this crate does not enable `ay` — so
@@ -168,6 +169,7 @@ fn format_from_name(name: &str) -> Option<Format> {
         "koala" => Some(Format::Koala),
         "art-studio" => Some(Format::ArtStudio),
         "ilbm" => Some(Format::Ilbm),
+        "anim" => Some(Format::Anim),
         "protracker" => Some(Format::ProTracker),
         "ay" => Some(Format::Ay),
         "sid" => Some(Format::Sid),
@@ -1028,5 +1030,244 @@ impl SidMeta {
     #[must_use]
     pub fn start_song(&self) -> usize {
         self.inner.start_song
+    }
+}
+
+/// The largest file [`Animation`] accepts: 16 MiB, the same cap the core's
+/// containers put on one entry, so an animation read out of an archive or a
+/// disk always fits.
+///
+/// A shell must check `bytes.length` against [`Animation::max_input_bytes`]
+/// **before** calling the constructor: wasm-bindgen's glue copies the bytes
+/// into wasm memory before any Rust runs, so the check inside the
+/// constructor can only refuse a copy that has already been made. With the
+/// core's working set — 8 MiB at its 1,048,576-pixel limit — an animation
+/// at this cap holds about 24 MiB of wasm memory.
+const MAX_ANIMATION_BYTES: usize = 16 * 1024 * 1024;
+
+/// A playing Amiga ANIM, wrapped for a browser shell.
+///
+/// Decoding and timing are the core's: this type adds no logic of its own,
+/// only names JavaScript can call. Scheduling stays with the shell, which
+/// calls [`Self::tick`] with the time since its last call — from
+/// `requestAnimationFrame` or anything else — and redraws when it returns
+/// `true`.
+///
+/// # Frame memory
+///
+/// The frame on screen lives in a buffer this object owns, which the core
+/// refills in place: after the constructor it never reallocates, because
+/// every frame is the same size. [`Self::rgba_ptr`] and [`Self::rgba_len`]
+/// locate it, so a shell can build one `Uint8ClampedArray` view over
+/// [`wasm_memory`] and an `ImageData` over that, and redraw from it every
+/// frame without copying or allocating. The view detaches if wasm memory
+/// grows — the same caveat [`wasm_memory`] documents — so check its
+/// `.buffer` before use. [`Self::rgba`] copies the frame out instead, for
+/// callers that want simplicity over speed.
+///
+/// There is no seeking: the core keeps two frame buffers, not the whole
+/// animation, so the only way back is [`Self::restart`]. Looping is the
+/// shell's choice — restart when [`Self::at_end`] — because the file does
+/// not say whether it loops.
+#[wasm_bindgen]
+pub struct Animation {
+    inner: play198x_core::anim::Animation,
+}
+
+#[wasm_bindgen]
+impl Animation {
+    /// Open an ANIM. Refused, with the core's message, when it is larger
+    /// than [`Self::max_input_bytes`] or outside the animations the core
+    /// plays — that message names the operation or feature responsible.
+    ///
+    /// # Errors
+    ///
+    /// A `JsError` carrying the reason.
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: Vec<u8>) -> Result<Animation, JsError> {
+        if bytes.len() > MAX_ANIMATION_BYTES {
+            return Err(JsError::new(&format!(
+                "the animation is {} bytes, past the {MAX_ANIMATION_BYTES}-byte limit",
+                bytes.len()
+            )));
+        }
+        play198x_core::anim::Animation::open(bytes)
+            .map(|inner| Animation { inner })
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// The largest file the constructor accepts, in bytes. Check it before
+    /// constructing; see [`MAX_ANIMATION_BYTES`] for why.
+    #[wasm_bindgen(js_name = maxInputBytes)]
+    #[must_use]
+    pub fn max_input_bytes() -> usize {
+        MAX_ANIMATION_BYTES
+    }
+
+    /// Width in mode pixels.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        self.inner.info().width
+    }
+
+    /// Height in mode pixels.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn height(&self) -> u32 {
+        self.inner.info().height
+    }
+
+    /// Horizontal component of one mode pixel's shape, as for a still image.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn pixel_aspect_w(&self) -> u32 {
+        self.inner.info().pixel_aspect.0
+    }
+
+    /// Vertical component of one mode pixel's shape.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn pixel_aspect_h(&self) -> u32 {
+        self.inner.info().pixel_aspect.1
+    }
+
+    /// Frames in the animation, counting the first.
+    #[wasm_bindgen(getter, js_name = frameCount)]
+    #[must_use]
+    pub fn frame_count(&self) -> usize {
+        self.inner.info().frames
+    }
+
+    /// Whether the file sets its own speed. False when every frame's timing
+    /// is 0: it then plays at one frame per 1/60 s unless
+    /// [`Self::set_forced_jiffies`] says otherwise, and a shell should offer
+    /// a speed control.
+    #[wasm_bindgen(getter, js_name = speedSet)]
+    #[must_use]
+    pub fn speed_set(&self) -> bool {
+        self.inner.info().speed_set
+    }
+
+    /// Which frame is on screen, from 0.
+    #[wasm_bindgen(getter, js_name = frameIndex)]
+    #[must_use]
+    pub fn frame_index(&self) -> usize {
+        self.inner.frame_index()
+    }
+
+    /// Whether the frame on screen is the last.
+    #[wasm_bindgen(getter, js_name = atEnd)]
+    #[must_use]
+    pub fn at_end(&self) -> bool {
+        self.inner.at_end()
+    }
+
+    /// Whether [`Self::tick`] advances frames. An animation opens paused,
+    /// and stops playing on its last frame.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn playing(&self) -> bool {
+        self.inner.is_playing()
+    }
+
+    /// Start or pause playback.
+    #[wasm_bindgen(js_name = setPlaying)]
+    pub fn set_playing(&mut self, playing: bool) {
+        self.inner.set_playing(playing);
+    }
+
+    /// How long the frame on screen is held, in jiffies (1/60 s).
+    #[wasm_bindgen(getter, js_name = frameJiffies)]
+    #[must_use]
+    pub fn frame_jiffies(&self) -> u32 {
+        self.inner.frame_jiffies()
+    }
+
+    /// Hold every frame for `jiffies` (1/60 s each) instead of the file's own
+    /// timing; `0` or `undefined` goes back to the file's timing.
+    #[wasm_bindgen(js_name = setForcedJiffies)]
+    pub fn set_forced_jiffies(&mut self, jiffies: Option<u32>) {
+        self.inner
+            .set_forced_jiffies(jiffies.and_then(std::num::NonZeroU32::new));
+    }
+
+    /// The forced duration, or `undefined` when the file's timing is used.
+    #[wasm_bindgen(getter, js_name = forcedJiffies)]
+    #[must_use]
+    pub fn forced_jiffies(&self) -> Option<u32> {
+        self.inner.forced_jiffies().map(std::num::NonZeroU32::get)
+    }
+
+    /// Let `elapsed_ms` milliseconds pass. While playing, shows every frame
+    /// that falls due and returns whether the frame on screen changed. A
+    /// negative, infinite or not-a-number time counts as none.
+    ///
+    /// # Errors
+    ///
+    /// A `JsError` if a frame cannot be drawn: a palette change that leaves
+    /// a pixel without a colour.
+    pub fn tick(&mut self, elapsed_ms: f64) -> Result<bool, JsError> {
+        let elapsed = std::time::Duration::try_from_secs_f64(elapsed_ms / 1000.0)
+            .unwrap_or(std::time::Duration::ZERO);
+        self.inner
+            .tick(elapsed)
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// Show the next frame, whether playing or not. Returns `false`, and
+    /// changes nothing, on the last frame.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::tick`].
+    pub fn advance(&mut self) -> Result<bool, JsError> {
+        self.inner
+            .advance()
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// Go back to the first frame. Playing or paused is left as it was.
+    ///
+    /// # Errors
+    ///
+    /// Only if the first frame no longer decodes, which the constructor has
+    /// already ruled out.
+    pub fn restart(&mut self) -> Result<(), JsError> {
+        self.inner
+            .restart()
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// Byte offset of the frame on screen in [`wasm_memory`]: row-major RGBA8,
+    /// [`Self::rgba_len`] bytes, alpha always opaque.
+    #[wasm_bindgen(js_name = rgbaPtr)]
+    #[must_use]
+    pub fn rgba_ptr(&self) -> *const u8 {
+        self.inner.rgba().as_ptr()
+    }
+
+    /// Length of the frame on screen in bytes: `width × height × 4`.
+    #[wasm_bindgen(js_name = rgbaLen)]
+    #[must_use]
+    pub fn rgba_len(&self) -> usize {
+        self.inner.rgba().len()
+    }
+
+    /// The frame on screen, copied out. Allocates on every call; a shell
+    /// redrawing every frame should use [`Self::rgba_ptr`] instead.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn rgba(&self) -> Vec<u8> {
+        self.inner.rgba().to_vec()
+    }
+
+    /// The palette the frame on screen is drawn from, flattened to
+    /// `[r, g, b, r, g, b, …]` in register order, as [`DecodedImage::palette`]
+    /// gives it.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn palette(&self) -> Vec<u8> {
+        self.inner.palette().iter().flatten().copied().collect()
     }
 }
