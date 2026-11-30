@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.6](https://github.com/play198x/play198x/compare/play198x-core-v0.4.5...play198x-core-v0.4.6) - 2026-11-30
+
+### Fixed
+
+- *(anim)* hold every ANIM to its memory bound
+
 ## [0.4.5](https://github.com/play198x/play198x/compare/play198x-core-v0.4.4...play198x-core-v0.4.5) - 2026-11-30
 
 ### Added
