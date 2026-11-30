@@ -11,11 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- *(ilbm)* show hold-and-modify and Extra Half-Brite pictures
+- Amiga pictures in hold-and-modify (HAM6) and Extra Half-Brite now decode.
+  They used to fail with "pixel index N has no CMAP entry". The CAMG `HAM`
+  and `EXTRA_HALFBRITE` bits choose the mode. HAM with any plane count other
+  than five or six, including AGA's HAM8, is refused with a message that
+  names it. Both modes match FFmpeg pixel for pixel.
 
 ### Dependencies
 
-- *(deps)* bump emu198x-zilog-z80 from 0.8.0 to 0.9.0
+- The `ay` feature's Z80 moves to `emu198x-zilog-z80` 0.9.0. Default builds
+  don't use it.
+
+This is an additive patch release; existing `0.4` Cargo requirements accept it.
 
 ## [0.4.3](https://github.com/play198x/play198x/compare/play198x-core-v0.4.2...play198x-core-v0.4.3) - 2026-10-23
 
