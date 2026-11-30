@@ -551,6 +551,22 @@ fn a_frame_over_the_pixel_limit_is_refused_before_it_is_allocated() {
 }
 
 #[test]
+fn a_second_larger_bmhd_cannot_slip_past_the_limit() {
+    // The ILBM decoder uses the last BMHD before BODY, so every one counts.
+    let first = blank(16, 1, 1, vec![BLACK, WHITE], 0);
+    let at = first.windows(4).position(|w| w == b"BMHD").unwrap();
+    let mut big = first[at..at + 28].to_vec();
+    big[8..10].copy_from_slice(&4096u16.to_be_bytes());
+    big[10..12].copy_from_slice(&4096u16.to_be_bytes());
+    let mut children = first[12..at + 28].to_vec();
+    children.extend_from_slice(&big);
+    children.extend_from_slice(&first[at + 28..]);
+    let frame = anim::form(b"ILBM", &children);
+    let what = refusal(anim::anim(&frame, &[]));
+    assert!(what.contains("4096x4096"), "{what}");
+}
+
+#[test]
 fn the_largest_allowed_frame_opens() {
     let first = blank(1024, 1024, 1, vec![BLACK, WHITE], 0);
     let a = open(anim::anim(&first, &[]));
