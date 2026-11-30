@@ -1,6 +1,22 @@
-//! Surveys the local TOSEC Amiga "Animations and Videos" collection for
-//! `FORM ANIM` files, to measure the cohort the ANIM specification accepts
-//! before any decoder exists (#58, phase 1).
+//! Runs the local TOSEC Amiga "Animations and Videos" collection through
+//! the ANIM decoder (#58).
+//!
+//! Two tests share one walk of the collection:
+//!
+//! - **`survey_the_tosec_animation_disks`** measures the cohort. It began
+//!   before any decoder existed (phase 1) and still reports the structural
+//!   survey below, beside what [`Animation::open`] makes of each file.
+//! - **`frames_match_ffmpeg`** decodes every file the decoder opens and
+//!   compares every frame, pixel for pixel, with FFmpeg's `iff` demuxer and
+//!   `iff_ilbm` decoder: an independent implementation nobody here wrote.
+//!   Both are converted to RGBA and compared on red, green and blue, so
+//!   FFmpeg's paletted, HAM and EHB output formats meet ours on equal terms.
+//!   Alpha is reported separately: FFmpeg makes an ILBM's `masking = 2`
+//!   transparent colour see-through, as for a brush, where a screen shows
+//!   it as the opaque colour it is and `decode::Image` is always opaque.
+//!
+//! Every file that differs must be listed in [`EXPLAINED`] with the reason;
+//! anything else fails the comparison.
 //!
 //! Each TOSEC entry is a ZIP holding an ADF. Both open through this crate's
 //! own container layer, so the sweep sees what a user dropping the same file
@@ -24,18 +40,24 @@
 //! and it reads media that is never committed to this repository.
 //!
 //! Run with:
-//!   cargo test -p play198x-core --test anim_corpus -- --ignored --nocapture
+//!   cargo test --release -p play198x-core --test anim_corpus -- --ignored --nocapture --test-threads=1
 //!
-//! `PLAY198X_ANIM_CORPUS` overrides the collection's path.
+//! `PLAY198X_ANIM_CORPUS` overrides the collection's path;
+//! `PLAY198X_ANIM_ONLY` keeps only archives whose names contain it; `FFMPEG`
+//! names the FFmpeg binary. The FFmpeg test panics when FFmpeg is missing,
+//! because a comparison that quietly skips looks the same as one that passed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use common::anim::{self, Verdict};
+use play198x_core::anim::Animation;
 use play198x_core::container::Container;
 
 /// Where the collection is mounted on this machine.
@@ -45,6 +67,24 @@ const ARCHIVE: &str =
 /// The disk the specification measured: three ANIM5 files that FFmpeg
 /// decodes as 64, 36 and 21 frames.
 const KNOWN_DISK: &str = "'copter Animation (19xx)(Taylor, Dave).zip";
+
+/// Archives whose frames are known to differ from FFmpeg, and why. A prefix
+/// of the TOSEC name, so every copy of the same work is covered.
+const EXPLAINED: &[(&str, &str)] = &[(
+    "Buzzed (1990)(Robinson, James M.)",
+    "Extra Half-Brite with palette changes: FFmpeg computes the half-brite \
+     colours once, from the first CMAP, so they go stale when a later frame \
+     changes the palette; the hardware halves the registers it holds, as this \
+     crate does. `ffmpeg_keeps_stale_half_brite_colours` shows it on a \
+     constructed file.",
+)];
+
+/// A file whose every `ANHD` was written uninitialised — interleave 149,
+/// bits `0x950a`, non-zero pad — which the spec reads as operation 5 store.
+const UNINITIALISED: (&str, &str) = (
+    "AGAtron Animation #01 (1989)(Richter, Tobias).zip",
+    "anim/Lotus.anim",
+);
 
 /// Archive formats a disk may hold that the container layer does not open.
 const UNOPENED: &[&str] = &[
@@ -79,6 +119,9 @@ struct Tally {
     accepted_deltas: usize,
     accepted_modes: BTreeMap<&'static str, usize>,
     known_disk: Vec<(String, usize)>,
+    decoder: BTreeMap<String, usize>,
+    decoder_opened: usize,
+    known_disk_decoded: Vec<usize>,
 }
 
 fn bump<K: Ord>(map: &mut BTreeMap<K, usize>, key: K) {
@@ -153,6 +196,7 @@ fn survey_file(tally: &mut Tally, archive: &str, entry: &str, bytes: &[u8]) -> (
         Err(why) => {
             println!("corrupt\t-\t-\t{archive}\t{entry}\t{why}");
             bump(&mut tally.corrupt, kind(why));
+            record_decoder(tally, archive, bytes);
             return (true, false);
         }
     };
@@ -195,10 +239,36 @@ fn survey_file(tally: &mut Tally, archive: &str, entry: &str, bytes: &[u8]) -> (
     if archive == KNOWN_DISK && accepted {
         tally.known_disk.push((entry.to_owned(), frames));
     }
+    record_decoder(tally, archive, bytes);
     (true, accepted)
 }
 
-fn survey_disk(tally: &mut Tally, archive: &str, disk: &Container) {
+/// What [`Animation::open`] makes of the file, beside the survey's verdict.
+fn record_decoder(tally: &mut Tally, archive: &str, bytes: &[u8]) {
+    match Animation::open(bytes.to_vec()) {
+        Ok(animation) => {
+            tally.decoder_opened += 1;
+            bump(&mut tally.decoder, "opened".to_owned());
+            if archive == KNOWN_DISK {
+                tally.known_disk_decoded.push(animation.info().frames);
+            }
+        }
+        Err(err) => {
+            let text = err.to_string();
+            let reason = text.split_once(": ").map_or(text.as_str(), |(_, why)| why);
+            let reason = reason
+                .strip_prefix("delta frame ")
+                .and_then(|rest| rest.split_once(": "))
+                .map_or(reason, |(_, why)| why);
+            bump(&mut tally.decoder, kind(reason));
+        }
+    }
+}
+
+/// Called with each file the walk reads; returns (is an ANIM, is accepted).
+type Visit<'a> = dyn FnMut(&mut Tally, &str, &str, &[u8]) -> (bool, bool) + 'a;
+
+fn survey_disk(tally: &mut Tally, archive: &str, disk: &Container, visit: &mut Visit<'_>) {
     let entries = match disk.entries() {
         Ok(entries) => entries,
         Err(err) => {
@@ -220,7 +290,7 @@ fn survey_disk(tally: &mut Tally, archive: &str, disk: &Container) {
         match disk.read(&entry.path) {
             Ok(bytes) => {
                 tally.files_read += 1;
-                let (found, accepted) = survey_file(tally, archive, &entry.path, &bytes);
+                let (found, accepted) = visit(tally, archive, &entry.path, &bytes);
                 any |= found;
                 any_accepted |= accepted;
             }
@@ -231,7 +301,7 @@ fn survey_disk(tally: &mut Tally, archive: &str, disk: &Container) {
     tally.disks_with_accepted += usize::from(any_accepted);
 }
 
-fn survey_archive(tally: &mut Tally, path: &Path) {
+fn survey_archive(tally: &mut Tally, path: &Path, visit: &mut Visit<'_>) {
     let archive = path.file_name().unwrap().to_string_lossy().into_owned();
     let zip = match Container::open(path) {
         Ok(zip) => zip,
@@ -258,13 +328,13 @@ fn survey_archive(tally: &mut Tally, path: &Path) {
         match Container::from_bytes(bytes, &entry.path) {
             Ok(Container::Adf(bytes)) => {
                 tally.disks += 1;
-                survey_disk(tally, &archive, &Container::Adf(bytes));
+                survey_disk(tally, &archive, &Container::Adf(bytes), visit);
             }
             Ok(Container::PlainBytes(name, bytes)) => {
                 tally.files_read += 1;
-                survey_file(tally, &archive, &name, &bytes);
+                visit(tally, &archive, &name, &bytes);
             }
-            Ok(other) => survey_disk(tally, &archive, &other),
+            Ok(other) => survey_disk(tally, &archive, &other, visit),
             Err(err) => bump(&mut tally.disk_errors, kind(err)),
         }
     }
@@ -277,26 +347,34 @@ fn print_map<K: std::fmt::Debug>(title: &str, map: &BTreeMap<K, usize>) {
     }
 }
 
-#[test]
-#[ignore = "needs the TOSEC collection mounted; run with --ignored --nocapture"]
-fn survey_the_tosec_animation_disks() {
+/// The collection's ZIPs, sorted, narrowed by `PLAY198X_ANIM_ONLY`.
+fn archives() -> Vec<PathBuf> {
     let dir = std::env::var_os("PLAY198X_ANIM_CORPUS")
         .map_or_else(|| PathBuf::from(ARCHIVE), PathBuf::from);
+    let only = std::env::var("PLAY198X_ANIM_ONLY").unwrap_or_default();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
             path.extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().contains(&only))
         })
         .collect();
     paths.sort();
     assert!(!paths.is_empty(), "no ZIPs in {}", dir.display());
+    paths
+}
 
+#[test]
+#[ignore = "needs the TOSEC collection mounted; run with --ignored --nocapture"]
+fn survey_the_tosec_animation_disks() {
     let mut tally = Tally::default();
-    for path in &paths {
+    for path in &archives() {
         tally.archives += 1;
-        survey_archive(&mut tally, path);
+        survey_archive(&mut tally, path, &mut survey_file);
     }
 
     println!("\n== summary");
@@ -318,6 +396,11 @@ fn survey_the_tosec_animation_disks() {
         tally.accepted_deltas,
         tally.palette_files
     );
+    println!(
+        "decoder opened {} of {} ANIM files",
+        tally.decoder_opened, tally.anim_files
+    );
+    print_map("decoder outcome", &tally.decoder);
     print_map("accepted by display mode", &tally.accepted_modes);
     print_map("refused", &tally.refused);
     print_map("corrupt", &tally.corrupt);
@@ -344,5 +427,289 @@ fn survey_the_tosec_animation_disks() {
         [21, 36, 64],
         "the measured disk's three files: {:?}",
         tally.known_disk
+    );
+    tally.known_disk_decoded.sort_unstable();
+    assert_eq!(
+        tally.known_disk_decoded,
+        [21, 36, 64],
+        "the decoder opens all three"
+    );
+}
+
+fn ffmpeg() -> PathBuf {
+    let path = std::env::var_os("FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from);
+    match Command::new(&path).arg("-version").output() {
+        Ok(out) if out.status.success() => path,
+        Ok(out) => panic!(
+            "{} -version failed: {}",
+            path.display(),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        Err(err) => panic!(
+            "cannot run {}: {err} (install ffmpeg or set FFMPEG)",
+            path.display()
+        ),
+    }
+}
+
+/// How one file's frames compared.
+#[derive(Debug, Default)]
+struct Comparison {
+    ours: usize,
+    theirs: usize,
+    matched: usize,
+    /// The first differing frame and how many of its pixels differ in
+    /// colour.
+    first_mismatch: Option<(usize, usize)>,
+    /// Pixels FFmpeg made transparent that match in colour, summed over
+    /// frames.
+    transparent: usize,
+}
+
+/// Decode every frame of `bytes` with both decoders and compare them as they
+/// stream, so neither animation is ever held whole. `None` when ours refuses.
+fn compare(ffmpeg: &Path, bytes: &[u8], scratch: &Path) -> Option<Comparison> {
+    let mut animation = Animation::open(bytes.to_vec()).ok()?;
+    std::fs::write(scratch, bytes).unwrap();
+    let mut child = Command::new(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(scratch)
+        .args([
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-fps_mode",
+            "passthrough",
+            "-",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let mut frame = vec![0u8; animation.rgba().len()];
+    let mut result = Comparison {
+        ours: animation.info().frames,
+        ..Comparison::default()
+    };
+    loop {
+        if stdout.read_exact(&mut frame).is_err() {
+            break;
+        }
+        if result.theirs > 0 && !animation.advance().unwrap() {
+            result.theirs += 1;
+            continue;
+        }
+        let mut differ = 0;
+        for (theirs, ours) in frame
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(animation.rgba().as_chunks::<4>().0)
+        {
+            if theirs[..3] != ours[..3] {
+                differ += 1;
+            } else if theirs[3] != ours[3] {
+                result.transparent += 1;
+            }
+        }
+        if differ == 0 {
+            result.matched += 1;
+        } else if result.first_mismatch.is_none() {
+            result.first_mismatch = Some((result.theirs, differ));
+        }
+        result.theirs += 1;
+    }
+    let _ = std::io::copy(&mut stdout, &mut std::io::sink());
+    child.wait().unwrap();
+    std::fs::remove_file(scratch).unwrap();
+    Some(result)
+}
+
+#[derive(Default)]
+struct Differential {
+    compared: usize,
+    frames: usize,
+    identical: usize,
+    mismatched: Vec<String>,
+    unexplained: Vec<String>,
+    transparent: Vec<String>,
+    counts_differ: Vec<String>,
+    named: BTreeMap<String, bool>,
+}
+
+#[test]
+#[ignore = "needs the TOSEC collection and FFmpeg; run with --ignored --nocapture"]
+fn frames_match_ffmpeg() {
+    let ffmpeg = ffmpeg();
+    let scratch = std::env::temp_dir().join(format!("play198x-anim-{}.anim", std::process::id()));
+    let mut diff = Differential::default();
+    let mut visit = |_: &mut Tally, archive: &str, entry: &str, bytes: &[u8]| {
+        if !anim::is_anim(bytes) {
+            return (false, false);
+        }
+        let Some(result) = compare(&ffmpeg, bytes, &scratch) else {
+            return (true, false);
+        };
+        diff.compared += 1;
+        diff.frames += result.ours;
+        let identical = result.first_mismatch.is_none() && result.ours == result.theirs;
+        diff.identical += usize::from(identical);
+        if let Some((frame, pixels)) = result.first_mismatch {
+            let line = format!(
+                "{archive}\t{entry}\tframe {frame}: {pixels} pixels differ; {} of {} frames match",
+                result.matched, result.theirs
+            );
+            if !EXPLAINED
+                .iter()
+                .any(|(prefix, _)| archive.starts_with(prefix))
+            {
+                diff.unexplained.push(line.clone());
+            }
+            diff.mismatched.push(line);
+        }
+        if result.transparent > 0 {
+            diff.transparent.push(format!(
+                "{archive}\t{entry}\t{} pixels across all frames",
+                result.transparent
+            ));
+        }
+        if result.ours != result.theirs {
+            diff.counts_differ.push(format!(
+                "{archive}\t{entry}\tours {} frames, FFmpeg {}",
+                result.ours, result.theirs
+            ));
+        }
+        if archive == KNOWN_DISK || (archive, entry) == UNINITIALISED {
+            diff.named.insert(format!("{archive} / {entry}"), identical);
+        }
+        (true, true)
+    };
+    let mut tally = Tally::default();
+    for path in &archives() {
+        survey_archive(&mut tally, path, &mut visit);
+    }
+
+    println!("\n== FFmpeg differential");
+    println!(
+        "files compared {}, frames {}, identical in every frame {}",
+        diff.compared, diff.frames, diff.identical
+    );
+    println!("pixel mismatches ({}):", diff.mismatched.len());
+    for line in &diff.mismatched {
+        println!("  {line}");
+    }
+    println!(
+        "FFmpeg transparent, colour matches ({}):",
+        diff.transparent.len()
+    );
+    for line in &diff.transparent {
+        println!("  {line}");
+    }
+    println!("explained differences:");
+    for (prefix, why) in EXPLAINED {
+        println!("  {prefix}: {why}");
+    }
+    println!("frame counts differ ({}):", diff.counts_differ.len());
+    for line in &diff.counts_differ {
+        println!("  {line}");
+    }
+    println!("named files: {:?}", diff.named);
+
+    assert!(diff.compared > 0, "nothing was compared");
+    assert!(
+        diff.unexplained.is_empty(),
+        "unexplained differences: {:#?}",
+        diff.unexplained
+    );
+    assert!(
+        diff.counts_differ.is_empty(),
+        "frame counts differ: {:#?}",
+        diff.counts_differ
+    );
+    if std::env::var_os("PLAY198X_ANIM_ONLY").is_none() {
+        assert_eq!(
+            diff.named.len(),
+            4,
+            "the three measured files and Lotus.anim: {:?}",
+            diff.named
+        );
+    }
+    assert!(
+        diff.named.values().all(|&same| same),
+        "a named file differs: {:?}",
+        diff.named
+    );
+}
+
+/// The controlled case behind the `EXPLAINED` entry: an Extra Half-Brite
+/// animation whose second frame changes colour 1 and no pixels. Pixel 0 is
+/// colour 1 at half brightness, pixel 1 is colour 1.
+#[test]
+#[ignore = "needs FFmpeg; run with --ignored --nocapture"]
+fn ffmpeg_keeps_stale_half_brite_colours() {
+    use common::anim::{DeltaFrame, delta};
+    use format198x_commodore_amiga_ilbm::{self as ilbm, Compression, Ilbm};
+
+    let old = [200, 100, 50];
+    let new = [40, 80, 160];
+    let mut palette = vec![[0, 0, 0]; 32];
+    palette[1] = old;
+    let first = Ilbm {
+        width: 16,
+        height: 1,
+        n_planes: 6,
+        palette,
+        pixels: [vec![33, 1], vec![0; 14]].concat(),
+        camg: 0x80,
+        x_aspect: 10,
+        y_aspect: 11,
+    };
+    let first = ilbm::encode(&first, Compression::None).unwrap();
+    let mut cmap = vec![0u8; 32 * 3];
+    cmap[3..6].copy_from_slice(&new);
+    let mut recolour: DeltaFrame = delta(1, Vec::new());
+    recolour.extra.push((*b"CMAP", cmap));
+    let file = anim::anim(&first, &[recolour]);
+
+    let mut ours = Animation::open(file.clone()).unwrap();
+    ours.advance().unwrap();
+    let half = |c: [u8; 3]| c.map(|g| g >> 1);
+    assert_eq!(
+        &ours.rgba()[0..3],
+        half(new),
+        "the hardware halves the colour it now holds"
+    );
+    assert_eq!(&ours.rgba()[4..7], new);
+
+    let scratch = std::env::temp_dir().join(format!("play198x-ehb-{}.anim", std::process::id()));
+    std::fs::write(&scratch, &file).unwrap();
+    let out = Command::new(ffmpeg())
+        .args(["-v", "error", "-i"])
+        .arg(&scratch)
+        .args([
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-fps_mode",
+            "passthrough",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    std::fs::remove_file(&scratch).unwrap();
+    let second = &out.stdout[16 * 4..];
+    println!(
+        "FFmpeg frame 1: pixel 0 {:?}, pixel 1 {:?}",
+        &second[0..3],
+        &second[4..7]
+    );
+    assert_eq!(&second[4..7], new, "FFmpeg applies the new colour");
+    assert_eq!(
+        &second[0..3],
+        half(old),
+        "FFmpeg's half-brite colour is the first palette's"
     );
 }
