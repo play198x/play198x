@@ -59,5 +59,9 @@ jobs:
             echo "already tagged: ${tag}"
             exit 0
           fi
-          git tag -a "$tag" -m "play198x-web ${version}"
+          # An annotated tag records a tagger, and a runner has no git
+          # identity, so name the Actions bot rather than leave it empty.
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "$tag" -m "play198x-web ${version}"
           git push origin "$tag"
