@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4](https://github.com/play198x/play198x/compare/play198x-core-v0.4.3...play198x-core-v0.4.4) - 2026-11-30
+
+### Added
+
+- *(ilbm)* show hold-and-modify and Extra Half-Brite pictures
+
+### Dependencies
+
+- *(deps)* bump emu198x-zilog-z80 from 0.8.0 to 0.9.0
+
 ## [0.4.3](https://github.com/play198x/play198x/compare/play198x-core-v0.4.2...play198x-core-v0.4.3) - 2026-10-23
 
 ### Dependencies
