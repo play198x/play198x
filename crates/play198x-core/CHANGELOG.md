@@ -11,7 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- *(anim)* hold every ANIM to its memory bound
+- An ANIM's initial frame with a second, larger BMHD could make
+  `Animation::open` allocate past the 1,048,576-pixel limit before failing.
+  Every BMHD is now checked against the limit.
+- `Animation::open` and `restart` no longer hold extra frame buffers. Peak
+  memory is two planar frames, one chunky frame and one RGBA frame, plus one
+  planar frame during `restart`: 8 MiB at the pixel limit with eight planes.
+
+Frames now match FFmpeg in 967 of 974 files from the TOSEC animation
+collection. The seven that differ are Extra Half-Brite animations that
+change palette, where FFmpeg keeps stale half-brite colours.
 
 ## [0.4.5](https://github.com/play198x/play198x/compare/play198x-core-v0.4.4...play198x-core-v0.4.5) - 2026-11-30
 
