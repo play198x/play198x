@@ -1,0 +1,14 @@
+[package]
+name = "play198x-adf-preview"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+format198x-commodore-amiga-adf = "=0.3.5"

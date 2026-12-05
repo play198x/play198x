@@ -1,0 +1,24 @@
+name: Quick Look prototype
+
+on:
+  pull_request:
+    paths:
+      - 'macos/quicklook/**'
+      - '.github/workflows/quicklook.yml'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install build tools
+        run: |
+          rustup show
+          brew install xcodegen
+      - name: Test the reader and build the Quick Look bundle
+        run: bash macos/quicklook/build.sh
