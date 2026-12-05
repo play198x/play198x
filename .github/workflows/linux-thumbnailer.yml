@@ -1,0 +1,37 @@
+name: Linux thumbnail prototype
+
+on:
+  pull_request:
+    paths:
+      - 'linux/thumbnailer/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/linux-thumbnailer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust from the repository pin
+        run: rustup show
+      - name: Test the thumbnail command
+        run: |
+          cargo fmt --check --manifest-path linux/thumbnailer/Cargo.toml
+          cargo test --locked --manifest-path linux/thumbnailer/Cargo.toml
+          cargo clippy --locked --manifest-path linux/thumbnailer/Cargo.toml --all-targets -- -D warnings
+      - name: Check MIME mapping without overriding .scr
+        run: |
+          export XDG_DATA_HOME="$(mktemp -d)"
+          mkdir -p "$XDG_DATA_HOME/mime/packages"
+          cp linux/thumbnailer/play198x-scr.xml "$XDG_DATA_HOME/mime/packages/"
+          update-mime-database "$XDG_DATA_HOME/mime"
+          truncate -s 6912 "$XDG_DATA_HOME/screen.zxscr" "$XDG_DATA_HOME/screen.scr"
+          gio info -a standard::content-type "$XDG_DATA_HOME/screen.zxscr" | grep 'standard::content-type: image/x-play198x-spectrum-scr'
+          if gio info -a standard::content-type "$XDG_DATA_HOME/screen.scr" | grep 'standard::content-type: image/x-play198x-spectrum-scr'; then
+            exit 1
+          fi

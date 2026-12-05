@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="image/x-play198x-spectrum-scr">
+    <comment>ZX Spectrum screen image</comment>
+    <glob pattern="*.zxscr"/>
+  </mime-type>
+</mime-info>
