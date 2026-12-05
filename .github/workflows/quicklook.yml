@@ -6,6 +6,7 @@ on:
       - 'macos/quicklook/**'
       - '.github/workflows/quicklook.yml'
       - 'rust-toolchain.toml'
+      - 'crates/play198x-core/**'
   workflow_dispatch:
 
 permissions:
@@ -19,6 +20,7 @@ jobs:
       - name: Install build tools
         run: |
           rustup show
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           brew install xcodegen
       - name: Test the reader and build the Quick Look bundle
         run: bash macos/quicklook/build.sh
@@ -29,8 +31,9 @@ jobs:
           ql_zip="$PWD/.build/Play198x-Disk-Preview-macOS.zip"
           ditto -c -k --keepParent "$app" "$ql_zip"
           cargo run --locked --manifest-path bridge/Cargo.toml --target-dir "$PWD/.build/rust" --example fixture -- "$PWD/.build/preview-demo.adf"
+          cargo run --locked --manifest-path bridge/Cargo.toml --target-dir "$PWD/.build/rust" --example scr_fixture -- "$PWD/.build/thumbnail-demo.scr"
           cd .build
-          shasum -a 256 Play198x-Disk-Preview-macOS.zip preview-demo.adf > SHA256SUMS
+          shasum -a 256 Play198x-Disk-Preview-macOS.zip preview-demo.adf thumbnail-demo.scr > SHA256SUMS
       - name: Upload prototype and original test disk
         uses: actions/upload-artifact@v4
         with:
@@ -38,6 +41,7 @@ jobs:
           path: |
             macos/quicklook/.build/Play198x-Disk-Preview-macOS.zip
             macos/quicklook/.build/preview-demo.adf
+            macos/quicklook/.build/thumbnail-demo.scr
             macos/quicklook/.build/SHA256SUMS
           if-no-files-found: error
           retention-days: 14

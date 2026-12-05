@@ -12,3 +12,4 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 format198x-commodore-amiga-adf = "=0.3.5"
+play198x-core = { path = "../../../crates/play198x-core", default-features = false }
