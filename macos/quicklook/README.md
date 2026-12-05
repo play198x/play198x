@@ -3,7 +3,7 @@
 An experimental, read-only Finder Quick Look preview for uncompressed
 Amiga ADF floppy images. Select an ADF and press Space to see its label,
 OFS/FFS type, size and directory tree. It neither boots nor edits the disk.
-HDF, compressed ADF, thumbnails and media playback are outside this slice.
+HDF, compressed ADF, ADF thumbnails and media playback are outside this slice.
 
 The native extension gets the selected file URL from Quick Look. A small
 Rust bridge renders bounded, self-contained HTML using the same published
@@ -19,6 +19,7 @@ repository's Rust toolchain, and [XcodeGen](https://github.com/yonaskolb/XcodeGe
 available on PATH. From the repository root:
 
 ```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 macos/quicklook/build.sh
 open "macos/quicklook/.build/products/Release/Play198x Disk Preview.app"
 cargo run --locked --manifest-path macos/quicklook/bridge/Cargo.toml \
@@ -34,5 +35,20 @@ and after. If another ADF Quick Look provider is installed, test with it
 disabled in System Settings. This is a local ad-hoc build, not a signed and
 notarized distribution.
 
-The macOS CI job runs bridge tests and checks the signed app bundle; it does
+The macOS CI job runs bridge tests and checks both architectures in the ad-hoc-signed app bundle; it does
 not exercise Finder or file association on a logged-in desktop.
+
+## Finder thumbnails for Spectrum screens
+
+The separate thumbnail extension renders the normal still image from a raw
+6,912-byte `.scr` using Play198x's existing renderer (no boot or animation).
+It fits the 256×192 image without stretching and does not smooth the pixels.
+SCR has no header; identification is not conclusive. Recognizable Windows
+executables (`MZ` prefix) and other known formats are declined, as are files
+of the wrong length. Neither provider claims to open those files by default.
+
+Enable **Show icon preview** in Finder and use a folder in icon view. For the
+original `thumbnail-demo.scr` from CI, look for red/yellow above green/blue,
+in a 4:3 rectangle. An invalid-size `.scr` should retain a normal file icon.
+The thumbnail is separate from the Space-bar ADF preview; both extensions
+are in the follow-up app. CI verifies the bundle, not the Finder cache or UI.

@@ -17,6 +17,10 @@ targets:
         link: false
         embed: true
         codeSign: true
+      - target: SCRThumbnail
+        link: false
+        embed: true
+        codeSign: true
     settings:
       base:
         PRODUCT_NAME: Play198x Disk Preview
@@ -33,6 +37,20 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.play198x.DiskPreview.ADFPreview
         INFOPLIST_FILE: Preview-Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: Preview/ADFPreview.h
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        CODE_SIGN_ENTITLEMENTS: Preview.entitlements
+        OTHER_LDFLAGS: ['$(inherited)', '-L$(SRCROOT)/.build/rust/release', '-lplay198x_adf_preview', '-framework', 'Security', '-framework', 'CoreFoundation']
+  SCRThumbnail:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Thumbnail
+        excludes: ["SCRThumbnail.h"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.play198x.DiskPreview.SCRThumbnail
+        INFOPLIST_FILE: Thumbnail-Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Thumbnail/SCRThumbnail.h
         APPLICATION_EXTENSION_API_ONLY: "YES"
         CODE_SIGN_ENTITLEMENTS: Preview.entitlements
         OTHER_LDFLAGS: ['$(inherited)', '-L$(SRCROOT)/.build/rust/release', '-lplay198x_adf_preview', '-framework', 'Security', '-framework', 'CoreFoundation']

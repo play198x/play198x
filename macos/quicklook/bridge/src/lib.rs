@@ -186,3 +186,5 @@ mod tests {
         assert!(render(&disk.build().unwrap()).contains("Preview depth limit reached"));
     }
 }
+
+mod thumbnail;
