@@ -52,6 +52,23 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>ZX Spectrum screen</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.play198x.spectrum-screen</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>scr</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 </dict>
 </plist>
