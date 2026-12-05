@@ -1,0 +1,43 @@
+name: Quick Look prototype
+
+on:
+  pull_request:
+    paths:
+      - 'macos/quicklook/**'
+      - '.github/workflows/quicklook.yml'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install build tools
+        run: |
+          rustup show
+          brew install xcodegen
+      - name: Test the reader and build the Quick Look bundle
+        run: bash macos/quicklook/build.sh
+      - name: Prepare Finder smoke-test bundle
+        run: |
+          cd macos/quicklook
+          app="$PWD/.build/products/Release/Play198x Disk Preview.app"
+          ql_zip="$PWD/.build/Play198x-Disk-Preview-macOS.zip"
+          ditto -c -k --keepParent "$app" "$ql_zip"
+          cargo run --locked --manifest-path bridge/Cargo.toml --target-dir "$PWD/.build/rust" --example fixture -- "$PWD/.build/preview-demo.adf"
+          cd .build
+          shasum -a 256 Play198x-Disk-Preview-macOS.zip preview-demo.adf > SHA256SUMS
+      - name: Upload prototype and original test disk
+        uses: actions/upload-artifact@v4
+        with:
+          name: play198x-quick-look-preview
+          path: |
+            macos/quicklook/.build/Play198x-Disk-Preview-macOS.zip
+            macos/quicklook/.build/preview-demo.adf
+            macos/quicklook/.build/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
