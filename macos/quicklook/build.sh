@@ -23,7 +23,7 @@ test -d "$app/Contents/PlugIns/SCRThumbnail.appex"
 for executable in "$app/Contents/MacOS/Play198x Disk Preview" \
   "$app/Contents/PlugIns/ADFPreview.appex/Contents/MacOS/ADFPreview" \
   "$app/Contents/PlugIns/SCRThumbnail.appex/Contents/MacOS/SCRThumbnail"; do
-  lipo -verify_arch arm64 x86_64 "$executable"
+  lipo "$executable" -verify_arch arm64 x86_64
 done
 codesign --verify --deep --strict "$app"
 printf '%s\n' "$app"
