@@ -1,0 +1,38 @@
+name: Play198xDiskPreview
+options:
+  deploymentTarget:
+    macOS: "13.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+targets:
+  Play198xDiskPreview:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - target: ADFPreview
+        link: false
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: Play198x Disk Preview
+        PRODUCT_BUNDLE_IDENTIFIER: org.play198x.DiskPreview
+        INFOPLIST_FILE: App-Info.plist
+  ADFPreview:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Preview
+        excludes: ["ADFPreview.h"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.play198x.DiskPreview.ADFPreview
+        INFOPLIST_FILE: Preview-Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Preview/ADFPreview.h
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        CODE_SIGN_ENTITLEMENTS: Preview.entitlements
+        OTHER_LDFLAGS: ['$(inherited)', '-L$(SRCROOT)/.build/rust/release', '-lplay198x_adf_preview', '-framework', 'Security', '-framework', 'CoreFoundation']
