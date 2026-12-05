@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/local/bin/play198x-scr-thumbnailer
+Exec=/usr/local/bin/play198x-scr-thumbnailer %s %i %o
+MimeType=image/x-play198x-spectrum-scr;
