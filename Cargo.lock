@@ -46,36 +46,36 @@ dependencies = [
 
 [[package]]
 name = "emu198x-gi-ay-3-8910"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f31e0881240bff8e895d8e4712ce6567f36fb0de65984b5e10d8dcaf922d4247"
+checksum = "0eac2e9143d54c0bb1b11e4a8fab9ffbe1066e3f8be5ffa6e7a9ba7ebf7a354f"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "emu198x-mos-6502"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c611264b627b4afdd7b9a154b43fe9e6d100626973d09a3b35c91563d5490d8c"
+checksum = "af004e091888bf7044a002911a7c2dff317c64e0e65f6e164644ed7d2cb346a2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "emu198x-mos-sid-6581"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0c31229894f40a0740964029f2f4661c7795b946cb309d2401e6d52d682ba38"
+checksum = "f6cc85e3ba0819a224883f94606ac7b2ad625af7311394b44b5866c3082219b9"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "emu198x-zilog-z80"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb7caf1f7f56be3bbbc5315162fda69cf0c30cd32701b75f3a607af612359b99"
+checksum = "476e0409015673dd241bb1f451f281546c743a9db723a8278a5a68f5cdadd565"
 dependencies = [
  "serde",
 ]
@@ -97,9 +97,9 @@ dependencies = [
 
 [[package]]
 name = "format198x-commodore-amiga-adf"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b262cf6711879576d99e337e2cb36ce5c97261b16d7247cf1129b5e2fc11d64e"
+checksum = "171dd65a1ded956ce9281cac73c9eb27ac966848450aa103bb26ea7cf6ff2adc"
 
 [[package]]
 name = "format198x-commodore-amiga-ilbm"
@@ -184,9 +184,9 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "mediaspec198x"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0820672d3555e99d340beca3bb704ae111ee04c25ab3b139950adf784d0772d5"
+checksum = "665d87d75644718708c8e8bee36214f4361945b5066d470fd2ab88402a1f24eb"
 
 [[package]]
 name = "memchr"
@@ -400,9 +400,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
