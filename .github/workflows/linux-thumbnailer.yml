@@ -26,7 +26,9 @@ jobs:
           cargo clippy --locked --manifest-path linux/thumbnailer/Cargo.toml --all-targets -- -D warnings
       - name: Check MIME mapping without overriding .scr
         run: |
-          export XDG_DATA_HOME="$(mktemp -d)"
+          XDG_DATA_HOME="$(mktemp -d)"
+          export XDG_DATA_HOME
+          trap 'rm -rf -- "$XDG_DATA_HOME"' EXIT
           mkdir -p "$XDG_DATA_HOME/mime/packages"
           cp linux/thumbnailer/play198x-scr.xml "$XDG_DATA_HOME/mime/packages/"
           update-mime-database "$XDG_DATA_HOME/mime"
