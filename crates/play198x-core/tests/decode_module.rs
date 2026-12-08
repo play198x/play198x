@@ -129,3 +129,17 @@ fn decoding_a_module_never_panics_on_arbitrary_input() {
         "every truncation refuses; none decodes by accident"
     );
 }
+
+#[test]
+fn a_module_missing_a_played_pattern_is_refused_at_decode() {
+    let mut bytes = module_bytes(b"M.K.");
+    bytes[952] = 1; // pattern 1 is played, only pattern 0 is stored
+
+    match module(&bytes) {
+        Err(play198x_core::Error::Decode {
+            format: Format::ProTracker,
+            what,
+        }) => assert!(what.contains("pattern"), "{what}"),
+        other => panic!("expected a missing-pattern error, got {other:?}"),
+    }
+}
