@@ -45,7 +45,10 @@ Remove only these two user registration files and refresh the MIME database
 to undo registration. Remove the installed binary only if it came from
 this experiment. Do not weaken GNOME's sandbox to make the helper work.
 
-The command and MIME mapping can be tested separately. A real Nautilus
-test, including thumbnail sandbox invocation and fallback, is the
-remaining desktop acceptance check. This registration does not target KDE
-Dolphin’s thumbnail plug-in API.
+On Debian 13 with Nautilus 48.3, opening the fixture folder under Xvfb
+invoked the helper through Bubblewrap with the input mounted read-only.
+Nautilus cached a 256×192 thumbnail with the four expected colours for a
+valid `.zxscr` and recorded a failed thumbnail for a 6,911-byte input.
+The fixtures retained their original hashes, and the plain `.scr` kept its
+Windows executable MIME type. This registration targets GNOME-style
+thumbnailers.
