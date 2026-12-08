@@ -90,9 +90,9 @@ checksum = "803b5d742c221dda17e860449061f912d79bafabfa85a1dbb6ef38c91e7a0286"
 
 [[package]]
 name = "format198x-commodore-amiga-mod"
-version = "0.1.2"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9eda656c743e32ff6ee137fd601a960fd1143dabbbaf500250bd95ffe9366dd1"
+checksum = "75825ae620317ceaf76b5885c5c93716bb883d35f435a85014acd91f68fb841a"
 
 [[package]]
 name = "format198x-commodore-amiga-powerpacker"
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "play198x-core"
-version = "0.4.6"
+version = "0.4.7"
 dependencies = [
  "format198x-commodore-amiga-adf",
  "format198x-commodore-amiga-ilbm",
