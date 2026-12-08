@@ -436,8 +436,9 @@ fn hostile_modules_render_without_panicking() {
         1,
     );
 
-    // An order naming a pattern the file does not contain.
-    let missing_pattern = module(&[SampleSpec::empty()], &[vec![]], &[7], 1);
+    // Exercise the engine with an in-memory order naming a missing pattern.
+    let mut missing_pattern = module(&[SampleSpec::empty()], &[vec![]], &[0], 1);
+    missing_pattern.order_table[0] = 7;
 
     // No order entries at all.
     let empty_song = module(&[SampleSpec::empty()], &[vec![]], &[0], 0);

@@ -336,9 +336,9 @@ fn a_long_legitimate_module_walks_to_its_end_well_inside_the_cap() {
 
 #[test]
 fn an_order_naming_a_pattern_the_file_does_not_hold_still_takes_its_time() {
-    // Real files carry garbage in the order table. Such an order plays as 64
-    // empty rows and takes their time — it is neither skipped nor a panic.
-    let source = module(
+    // A missing pattern in an in-memory module plays as 64 empty rows.
+    // Corrupt the decoded order table so this exercises the engine directly.
+    let mut source = module(
         &[square_sample()],
         &[vec![
             Cell {
@@ -356,9 +356,11 @@ fn an_order_naming_a_pattern_the_file_does_not_hold_still_takes_its_time() {
                 ..Cell::default()
             },
         ]],
-        &[0, 9],
+        &[0, 0],
         2,
     );
+
+    source.order_table[1] = 9;
 
     let timing = Engine::new(source, RATE).timing();
     assert_eq!(
@@ -388,7 +390,7 @@ fn no_effect_and_no_parameter_can_make_the_duration_walk_hang_or_panic() {
     let mut plain = Duration::ZERO;
     for effect in 0u8..16 {
         for param in [0x00u8, 0x01, 0x0F, 0x10, 0x1F, 0x20, 0x7F, 0x80, 0xC3, 0xFF] {
-            let source = module(
+            let mut source = module(
                 &[square_sample()],
                 &[vec![
                     Cell {
@@ -407,9 +409,10 @@ fn no_effect_and_no_parameter_can_make_the_duration_walk_hang_or_panic() {
                         ..Cell::default()
                     },
                 ]],
-                &[0, 7],
+                &[0, 0],
                 2,
             );
+            source.order_table[1] = 7;
             let timing = Engine::new(source, RATE).timing();
             assert!(
                 timing.duration <= Duration::from_secs(60 * 60),
