@@ -22,7 +22,9 @@
 //! Wille's Protracker V2.3B playroutine, public domain), with the line numbers
 //! quoted per function. Where the widely-cited community specification
 //! disagrees — it does, about the vibrato rate, by 20% — the replayer wins.
-//! See `reference/by-topic/music-formats/protracker-playback-reference.md`.
+//! The community specifications it was checked against are the Noisetracker/
+//! Soundtracker/Protracker Module Format, 4th revision (Andrew Scott, 2003)
+//! and the collected MOD format correspondence (Lars Hamre and others, 1993).
 
 use super::{CHANNELS, MAX_VOLUME, ROWS_PER_PATTERN, Seq, Voice};
 
@@ -604,8 +606,8 @@ impl Seq<'_> {
     /// `mt_vibrato` reads at 2127), which normalises away an asymmetry
     /// ProTracker actually has. ProTracker's own source keeps it:
     /// `protracker-23f-replay-cia.s` — Olav Sørensen's disassembly and
-    /// re-source of ProTracker 2.3D, under `reference/by-topic/music-formats/`
-    /// — runs the identical multiply in both effects and shifts the product by
+    /// re-source of ProTracker 2.3D, published as the 8bitbubsy/pt23f
+    /// repository on GitHub — runs the identical multiply in both effects and shifts the product by
     /// one bit less for tremolo:
     ///
     /// ```text
@@ -616,9 +618,8 @@ impl Seq<'_> {
     /// Wille's rewrite is the better reading of the *algorithm* and the wrong
     /// authority for ProTracker's *behaviour*. libxmp 4.7.2 and libopenmpt
     /// 0.8.9 both swing the doubled amount; the differential harness measured
-    /// us at half theirs before this shift was corrected. See
-    /// `protracker-playback-reference.md`, "Tremolo is twice as deep as
-    /// vibrato".
+    /// us at half theirs before this shift was corrected. Tremolo is twice as
+    /// deep as vibrato, and only ProTracker's own source says so.
     fn tremolo(&mut self, channel: usize, param: u8) {
         let rate = self.sample_rate;
         let voice = &mut self.state.voices[channel];

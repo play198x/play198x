@@ -17,8 +17,8 @@ pub(crate) const UNATTACHED_BUS: u8 = 0xFF;
 
 /// The address lines the 128K's memory-paging latch decodes: A15 and A1,
 /// both low, i.e. `(port & 0x8002) == 0x0000`
-/// (`reference/by-system/sinclair-zx-spectrum/128k-memory-paging.md`,
-/// § Port Decoding, for the 128K and +2).
+/// (*Servicing Manual for Spectrum 128*, Sinclair Research, section 4.12.11,
+/// for the 128K and +2).
 ///
 /// Decoded partially because the hardware decodes partially, and the
 /// difference is not academic: `$7FFD` is the address the manuals give, but
@@ -37,7 +37,8 @@ const PAGING_DECODE_MATCH: u16 = 0x0000;
 
 /// The address lines the AY's register-select port decodes: A15 and A14
 /// high, A1 low, i.e. `(port & 0xC002) == 0xC000` — `$FFFD` and `$DFFD`
-/// (`syntheses/sinclair-zx-spectrum/128k-extras.md`, § I/O ports).
+/// (*Servicing Manual for Spectrum 128*, Sinclair Research, sections 5.6.2
+/// and 5.6.3).
 ///
 /// Named rather than written twice: a write here selects a register and a
 /// read here reads that register back, so both paths must agree, and two

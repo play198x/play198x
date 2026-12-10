@@ -25,8 +25,8 @@
 //!
 //! Per-tick effects therefore run on `speed - 1` ticks of each row, not
 //! `speed`: the replayer's `mt_music` calls `mt_checkfx` only when the tick
-//! counter has *not* wrapped, so the note tick is not one of them. See
-//! `reference/by-topic/music-formats/protracker-playback-reference.md`.
+//! counter has *not* wrapped, so the note tick is not one of them. The
+//! source is Frank Wille's Protracker V2.3B Playroutine, version 6.3 (2023).
 
 mod effects;
 
