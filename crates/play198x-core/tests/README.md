@@ -134,7 +134,8 @@ identical depth. The engine faithfully implemented what the file said.
 
 **What settled it.** ProTracker's own source was acquired:
 `protracker-23f-replay-cia.s`, Olav Sørensen's disassembly and re-source of
-ProTracker 2.3D (BSD-3-Clause), now under `reference/by-topic/music-formats/`.
+ProTracker 2.3D (BSD-3-Clause), published as the 8bitbubsy/pt23f repository on
+GitHub.
 It runs the identical multiply in both effects and shifts the product by one bit
 less for tremolo:
 
@@ -146,9 +147,8 @@ less for tremolo:
 One bit is exactly the factor of two. Wille's table-driven rewrite folds both
 effects onto the one precomputed table and normalises the asymmetry away, which
 makes it the better reading of *the algorithm* and the wrong authority for
-*ProTracker's behaviour*. The family reference records this as *"Tremolo is
-twice as deep as vibrato, and only ProTracker's own source says so"* in
-`protracker-playback-reference.md`.
+*ProTracker's behaviour*. Tremolo is twice as deep as vibrato, and only
+ProTracker's own source says so.
 
 **What changed.** `effects.rs` divides the tremolo product by 64 and the vibrato
 product by 128, with the citation at the tremolo site so the next reader does not

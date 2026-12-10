@@ -3,10 +3,10 @@
 ///
 /// The map is the 128K's own — `$4000-$7FFF` is always bank 5, `$8000-$BFFF`
 /// always bank 2, and `$C000-$FFFF` whichever bank port `$7FFD` last
-/// selected (`reference/by-system/sinclair-zx-spectrum/128k-memory-paging.md`,
-/// § Memory Map). Banks 5 and 2 are therefore reachable at two addresses at
-/// once, which is why they cannot be separate arrays from the paged ones: a
-/// write to `$C000` with bank 5 selected has to show up at `$4000`.
+/// selected (*ZX Spectrum +3 Manual*, Amstrad, 1987, on 128K memory paging).
+/// Banks 5 and 2 are therefore reachable at two addresses at once, which is
+/// why they cannot be separate arrays from the paged ones: a write to `$C000`
+/// with bank 5 selected has to show up at `$4000`.
 ///
 /// `$0000-$3FFF` is where a real 128K pages one of its ROMs. This host ships
 /// no ROM — the `.ay` format does not want one, and its player fills
@@ -102,9 +102,8 @@ impl Memory {
 
     /// Applies a write to port `$7FFD`, the 128K paging port.
     ///
-    /// Bit layout, from
-    /// `reference/by-system/sinclair-zx-spectrum/128k-memory-paging.md`
-    /// § Port 0x7FFD: bits 0-2 select the RAM bank at `$C000-$FFFF`, bit 3
+    /// Bit layout, from the *ZX Spectrum +3 Manual* (Amstrad, 1987), on port
+    /// `$7FFD`: bits 0-2 select the RAM bank at `$C000-$FFFF`, bit 3
     /// selects which bank the display is drawn from, bit 4 is the ROM
     /// select, bit 5 disables further paging, and bits 6-7 are unused.
     ///
