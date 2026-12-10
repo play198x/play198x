@@ -55,4 +55,4 @@ Before committing, `scripts/check prepare` formats both trees and refreshes the
 web shell's path-dependency lock entries without updating unrelated transitive
 dependencies. Individual CI-sized phases are listed by `scripts/check --help`.
 
-Play198x is the media player/viewer sibling in the 198x family. Its boundary is governed by the umbrella's decision *Play198x is a sibling — the retro media player/viewer (audio, image, animation)* (private).
+Play198x is the media player/viewer sibling in the 198x family. Its boundary is governed by the 198x family's decision *Play198x is a sibling — the retro media player/viewer (audio, image, animation)* (private).

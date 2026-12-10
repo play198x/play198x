@@ -94,7 +94,7 @@ jobs:
 
       # wasm-pack derives the package name from the crate name, so --scope would
       # emit @play198x/play198x-web. The scope already carries the org, so the
-      # name does not repeat it — see the umbrella's decision *Published crates carry their org as a prefix* (private), amended
+      # name does not repeat it — see the 198x family's decision *Published crates carry their org as a prefix* (private), amended
       # 2026-08-27 for scoped registries.
       - name: Name the package
         run: npm pkg set name=@play198x/web
