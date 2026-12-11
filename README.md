@@ -55,4 +55,8 @@ Before committing, `scripts/check prepare` formats both trees and refreshes the
 web shell's path-dependency lock entries without updating unrelated transitive
 dependencies. Individual CI-sized phases are listed by `scripts/check --help`.
 
+The cargo-fuzz targets in [`fuzz/`](fuzz/README.md) are a third Cargo tree,
+outside `scripts/check`. The Fuzz workflow builds them and replays their seeds
+on every pull request, and fuzzes each one daily.
+
 Play198x is the media player/viewer sibling in the 198x family. Its boundary is governed by the 198x family's decision *Play198x is a sibling — the retro media player/viewer (audio, image, animation)* (private).
