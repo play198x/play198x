@@ -29,6 +29,8 @@ jobs:
       # crates/play198x-web sits outside the workspace with its own lockfile,
       # which pins play198x-core; release-plz never updates it, so the release
       # PR would fail ci.yml's `cargo fetch --locked`. `-p`, not a bare update,
-      # so no unreviewed dependency bump rides along with the release.
-      release-branch-command: cargo update -p play198x-core --manifest-path crates/play198x-web/Cargo.toml
-      release-branch-commit-message: "chore(web): point the shell's lockfile at the released version"
+      # so no unreviewed dependency bump rides along with the release. fuzz/
+      # is its own workspace too, and its lockfile pins play198x-core the same
+      # way, which would fail the Fuzz job's --locked build.
+      release-branch-command: cargo update -p play198x-core --manifest-path crates/play198x-web/Cargo.toml && cargo update -p play198x-core --manifest-path fuzz/Cargo.toml
+      release-branch-commit-message: "chore(release): point the web shell's and fuzz lockfiles at the released version"
