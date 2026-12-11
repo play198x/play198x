@@ -278,6 +278,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "play198x-seedgen"
+version = "0.0.0"
+dependencies = [
+ "format198x-commodore-amiga-adf",
+ "format198x-commodore-amiga-ilbm",
+ "format198x-commodore-amiga-mod",
+ "format198x-commodore-amiga-powerpacker",
+ "format198x-commodore-c64-art-studio",
+ "format198x-commodore-c64-koala",
+ "format198x-sinclair-zx-spectrum-scr",
+ "play198x-core",
+ "zip",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
