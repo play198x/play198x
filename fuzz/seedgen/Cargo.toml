@@ -1,0 +1,18 @@
+[package]
+name = "play198x-seedgen"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# The crate under test, to check every seed against its own reader, and the
+# writers that crate reads: seeds are built by them, never copied from media.
+[dependencies]
+play198x-core = { path = "../../crates/play198x-core", features = ["ay", "sid"] }
+format198x-commodore-amiga-adf = "0.3.3"
+format198x-commodore-amiga-ilbm = "0.1.3"
+format198x-commodore-amiga-mod = "0.2.0"
+format198x-commodore-amiga-powerpacker = "0.1.1"
+format198x-commodore-c64-art-studio = "0.1.1"
+format198x-commodore-c64-koala = "0.1.1"
+format198x-sinclair-zx-spectrum-scr = "0.1.1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

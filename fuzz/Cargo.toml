@@ -15,7 +15,7 @@ play198x-core = { path = "../crates/play198x-core", features = ["ay", "sid"] }
 
 # Not a member of the root workspace: it builds only under cargo-fuzz.
 [workspace]
-members = []
+members = ["seedgen"]
 
 [[bin]]
 name = "probe"
