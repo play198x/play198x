@@ -1,0 +1,95 @@
+[package]
+name = "play198x-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+# Both optional players on: their parsers, CPUs and chips read untrusted bytes.
+play198x-core = { path = "../crates/play198x-core", features = ["ay", "sid"] }
+
+# Not a member of the root workspace: it builds only under cargo-fuzz.
+[workspace]
+members = []
+
+[[bin]]
+name = "probe"
+path = "fuzz_targets/probe.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "container"
+path = "fuzz_targets/container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "container-open"
+path = "fuzz_targets/container-open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image"
+path = "fuzz_targets/image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "module"
+path = "fuzz_targets/module.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "anim"
+path = "fuzz_targets/anim.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ay-parse"
+path = "fuzz_targets/ay-parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ay-play"
+path = "fuzz_targets/ay-play.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sid-parse"
+path = "fuzz_targets/sid-parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sid-play"
+path = "fuzz_targets/sid-play.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pipeline"
+path = "fuzz_targets/pipeline.rs"
+test = false
+doc = false
+bench = false
