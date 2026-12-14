@@ -35,7 +35,7 @@ jobs:
           cd .build
           shasum -a 256 Play198x-Disk-Preview-macOS.zip preview-demo.adf thumbnail-demo.scr > SHA256SUMS
       - name: Upload prototype and original test disk
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: play198x-quick-look-preview
           path: |
