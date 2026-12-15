@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.8](https://github.com/play198x/play198x/compare/play198x-core-v0.4.7...play198x-core-v0.4.8) - 2026-12-15
+
+### Fixed
+
+- *(sid)* play SID tunes with the corrected envelope from emu198x-mos-sid-6581 0.10
+
 ## [0.4.7](https://github.com/play198x/play198x/compare/play198x-core-v0.4.6...play198x-core-v0.4.7) - 2026-12-08
 
 ### Fixed
