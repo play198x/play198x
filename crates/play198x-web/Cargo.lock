@@ -88,9 +88,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-mos-sid-6581"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0c31229894f40a0740964029f2f4661c7795b946cb309d2401e6d52d682ba38"
+checksum = "c3019c6000d80351e2fdcc2fb2a3263ea463cbf196af94fb0a75b775649fcc12"
 dependencies = [
  "serde",
 ]
