@@ -1,0 +1,14 @@
+[package]
+name = "play198x-ilbm-thumbnail"
+edition = "2024"
+version = "0.1.0"
+license = "GPL-2.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+play198x-core = { path = "../../crates/play198x-core", default-features = false }
