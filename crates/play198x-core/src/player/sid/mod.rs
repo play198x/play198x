@@ -15,11 +15,21 @@ const SENTINEL: u16 = 0x02ff;
 const INIT_BUDGET: u32 = 4 * 20_000;
 const PLAY_BUDGET: u32 = 20_000;
 
+/// The most samples one frame can hold: the longest timer, or a play routine
+/// that uses its whole budget.
+fn longest_frame(clock: u64, sample_rate: u32) -> usize {
+    let cycles = u64::from(PLAY_BUDGET).max(u64::from(u16::MAX) + 1);
+    (cycles * u64::from(sample_rate) / clock) as usize + 2
+}
+
 pub struct SidPlayer {
     pub file: SidFile,
     host: C64Host,
     song: usize,
-    cycles_per_frame: u32,
+    /// Cycles between calls to a tune that follows the screen, or `None` for
+    /// one that follows CIA 1's timer A.
+    screen_cycles: Option<u32>,
+    sample_rate: u32,
     samples: Vec<f32>,
     frame_samples: usize,
     last_error: Option<SidError>,
@@ -50,12 +60,14 @@ impl SidPlayer {
         } else {
             PAL_CLOCK
         };
-        let hz = match file.speed(song) {
-            Speed::Cia => 60,
-            Speed::Vbi if file.clock == Clock::Ntsc => 60,
-            Speed::Vbi => 50,
+        let sample_rate = sample_rate.max(1);
+        let screen_cycles = match file.speed(song) {
+            Speed::Cia => None,
+            Speed::Vbi if file.clock == Clock::Ntsc => Some((clock / 60) as u32),
+            Speed::Vbi => Some((clock / 50) as u32),
         };
-        let mut host = C64Host::new(clock, sample_rate.max(1), file.model);
+        let mut host = C64Host::new(clock, sample_rate, file.model);
+        // 60 calls a second, unless the tune sets a rate of its own.
         host.set_cia_timer_a(if file.clock == Clock::Ntsc {
             0x4295
         } else {
@@ -68,8 +80,9 @@ impl SidPlayer {
             file,
             host,
             song,
-            cycles_per_frame: (clock / hz) as u32,
-            samples: Vec::with_capacity(sample_rate.div_ceil(hz as u32) as usize),
+            screen_cycles,
+            sample_rate,
+            samples: Vec::with_capacity(longest_frame(clock, sample_rate)),
             frame_samples: 0,
             last_error: None,
         };
@@ -83,6 +96,18 @@ impl SidPlayer {
         Ok(player)
     }
 
+    /// Cycles from one call of the play routine to the next.
+    ///
+    /// Read each time, because a tune may change the timer as it plays. A
+    /// timer too short to fill one sample would stall the caller.
+    fn cycles_per_frame(&self) -> u64 {
+        let least = self.host.sid.cpu_frequency() / u64::from(self.sample_rate) + 1;
+        match self.screen_cycles {
+            Some(cycles) => u64::from(cycles),
+            None => (u64::from(self.host.cia_timer_a()) + 1).max(least),
+        }
+    }
+
     pub fn frame(&mut self) -> Result<(), SidError> {
         if let Some(error) = self.last_error.clone() {
             return Err(error);
@@ -92,7 +117,8 @@ impl SidPlayer {
         if !self.call(address, PLAY_BUDGET) {
             return Err(self.failure(SidError::PlayDidNotReturn));
         }
-        while self.host.cpu.total_cycles.wrapping_sub(start) < u64::from(self.cycles_per_frame) {
+        let cycles = self.cycles_per_frame();
+        while self.host.cpu.total_cycles.wrapping_sub(start) < cycles {
             self.host.sid.tick();
             self.host.cpu.total_cycles = self.host.cpu.total_cycles.wrapping_add(1);
         }
@@ -149,6 +175,8 @@ impl FrameSource for SidPlayer {
     fn frame(&mut self) {
         if let Err(error) = SidPlayer::frame(self) {
             self.last_error = Some(error);
+            // Silence, not the last frame over and over.
+            self.frame_samples = 0;
         }
     }
     fn render_frame(&mut self, out: &mut [f32]) -> usize {
