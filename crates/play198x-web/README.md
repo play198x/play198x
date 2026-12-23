@@ -169,13 +169,23 @@ outputs[0][1].set(right.subarray(0, rendered));
 player.setPlaying(false); // pauses; render keeps filling with silence
 if (player.positionKind() === 'module') {
   player.seekOrder(4); // modules only; returns false for .ay
+  player.seek(30_000); // milliseconds; also modules only
   console.log(player.order, player.pattern, player.row, player.tick);
 } else {
   console.log(player.song, player.frame); // frame-driven .ay position
 }
 
+player.setMuted(1, true); // the second voice
+console.log(player.elapsedMs, player.finished);
+
 player.free();
 ```
+
+To draw what each voice is doing, read `player.voicesPtr` the same way as
+`leftPtr`: it holds `renderQuantum()` samples for each of `voiceCount` voices,
+one voice after another, from the last `render`. `voiceNote(n)` and
+`voiceSample(n)` say what a voice is playing, and `modulePatterns(bytes)` gives
+a module's patterns for drawing as a tracker does.
 
 `render` always fills a full quantum, playing or paused — a paused player
 writes silence rather than fewer frames than it was asked for, because a

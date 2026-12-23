@@ -533,3 +533,67 @@ fn ay_metadata_reports_every_song_with_its_own_length() {
     assert_eq!(meta.song_length_ms(2), Some(19_980.0));
     assert_eq!(meta.song_fade_ms(2), Some(1_980.0));
 }
+
+#[wasm_bindgen_test]
+fn a_voice_can_be_seen_named_and_muted() {
+    let mut player = play198x_web::Player::new(&synthetic_module_panned_left(), 0, 44_100).unwrap();
+    assert_eq!(player.voice_count(), 4);
+    player.render(128);
+    let voices = player.debug_voices();
+    assert_eq!(voices.len(), 4 * 128);
+    let loud = |voice: usize| voices[voice * 128..][..128].iter().any(|&it| it != 0.0);
+    assert!(loud(0) && !loud(1), "only the first channel has a note");
+    assert_eq!(player.voice_sample(0), 1);
+    assert_eq!((player.voice_note(1), player.voice_note(9)), (0, 0));
+    let cells = play198x_web::module_patterns(&synthetic_module_panned_left()).unwrap();
+    assert_eq!(cells.len() % (64 * 4 * 4), 0);
+    assert_eq!([player.voice_note(0), 1], cells[..2]);
+
+    player.set_muted(0, true);
+    player.set_muted(9, true);
+    player.render(128);
+    assert!(
+        player
+            .debug_left()
+            .iter()
+            .chain(&player.debug_right())
+            .all(|&it| it == 0.0)
+    );
+    assert!(
+        player.debug_voices().iter().any(|&it| it != 0.0),
+        "still shown"
+    );
+}
+
+#[wasm_bindgen_test]
+fn a_module_goes_to_a_time_and_a_chip_tune_does_not() {
+    let mut player = play198x_web::Player::new(&synthetic_module(), 0, 44_100).unwrap();
+    assert!(player.seek(1_000.0));
+    assert!(
+        (player.elapsed_ms() - 1_000.0).abs() < 25.0,
+        "{}",
+        player.elapsed_ms()
+    );
+    assert!(player.row().unwrap() > 0 && !player.finished());
+    assert!(player.seek(f64::NAN) && player.seek(-5.0) && player.seek(1e12));
+
+    let mut ay = play198x_web::Player::new(&three_song_ay(), 0, 48_000).unwrap();
+    assert!(!ay.seek(1_000.0));
+    ay.render(96);
+    assert!((ay.elapsed_ms() - 2.0).abs() < 1e-9);
+}
+
+#[wasm_bindgen_test]
+fn an_ay_that_gives_its_length_stops_there() {
+    let mut player = play198x_web::Player::new(&three_song_ay(), 0, 8_000).unwrap();
+    let length = play198x_web::ay_meta(&three_song_ay()).unwrap();
+    let ms = length.song_length_ms(0).unwrap() + length.song_fade_ms(0).unwrap();
+    while player.elapsed_ms() < ms - 50.0 {
+        player.render(128);
+        assert!(!player.finished());
+    }
+    for _ in 0..8 {
+        player.render(128);
+    }
+    assert!(player.finished());
+}

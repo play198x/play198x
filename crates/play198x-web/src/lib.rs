@@ -608,6 +608,11 @@ pub struct Player {
     /// caller to build a view over once and reuse.
     left: Vec<f32>,
     right: Vec<f32>,
+    /// Each voice's own samples, one [`RENDER_QUANTUM`] after another.
+    voices: Vec<f32>,
+    sample_rate: u32,
+    /// How a module's clock maps to its song. `None` for a chip tune.
+    timing: Option<play198x_core::engine::Timing>,
 }
 
 #[wasm_bindgen]
@@ -646,7 +651,19 @@ impl Player {
             Some((play198x_core::probe::Format::Ay, _)) => {
                 let ay = play198x_core::player::ay::AyPlayer::new(bytes, song, sample_rate)
                     .map_err(|err| JsError::new(&format!("{err:?}")))?;
-                Inner::Ay(Box::new(play198x_core::player::pump::FramePump::new(ay)))
+                let mut pump = play198x_core::player::pump::FramePump::new(ay);
+                let file = play198x_core::player::ay::format::parse(bytes)
+                    .map_err(|err| JsError::new(&format!("{err:?}")))?;
+                if let Some(song) = play198x_core::metadata::ay_meta(&file).songs.get(song)
+                    && song.length_frames > 0
+                {
+                    let frames = u64::from(sample_rate / 50);
+                    pump.end_after(
+                        u64::from(song.length_frames) * frames,
+                        u64::from(song.fade_frames) * frames,
+                    );
+                }
+                Inner::Ay(Box::new(pump))
             }
             #[cfg(feature = "sid")]
             Some((play198x_core::probe::Format::Sid, _)) => {
@@ -663,8 +680,15 @@ impl Player {
                 )))
             }
         };
+        let timing = match &inner {
+            Inner::Module(engine) => Some(engine.timing()),
+            _ => None,
+        };
         Ok(Self {
             inner,
+            timing,
+            sample_rate,
+            voices: vec![0.0; RENDER_QUANTUM * VOICES],
             interleaved: vec![0.0; RENDER_QUANTUM * 2],
             left: vec![0.0; RENDER_QUANTUM],
             right: vec![0.0; RENDER_QUANTUM],
@@ -692,10 +716,25 @@ impl Player {
     /// and the de-interleave loop below writes into `left`/`right` in place.
     pub fn render(&mut self, frames: usize) -> usize {
         let frames = frames.min(RENDER_QUANTUM);
-        let rendered = self
-            .inner
-            .as_player()
-            .render(&mut self.interleaved[..frames * 2]);
+        let out = &mut self.interleaved[..frames * 2];
+        let voices = &mut self.voices;
+        // A paused player hands over no voices, so clear what the last call left.
+        voices.fill(0.0);
+        let mut at = 0;
+        let keep = |levels: [f32; VOICES]| {
+            for (voice, level) in levels.into_iter().enumerate() {
+                if let Some(slot) = voices.get_mut(voice * RENDER_QUANTUM + at) {
+                    *slot = level;
+                }
+            }
+            at += 1;
+        };
+        let rendered = match &mut self.inner {
+            Inner::Module(engine) => engine.render_with(out, keep),
+            Inner::Ay(pump) => pump.render_with(out, keep),
+            #[cfg(feature = "sid")]
+            Inner::Sid(pump) => pump.render_with(out, keep),
+        };
         for i in 0..rendered {
             self.left[i] = self.interleaved[i * 2];
             self.right[i] = self.interleaved[i * 2 + 1];
@@ -726,6 +765,124 @@ impl Player {
     #[must_use]
     pub fn right_ptr(&self) -> *const f32 {
         self.right.as_ptr()
+    }
+
+    /// Every voice's own samples from the last [`Self::render`], before the
+    /// mix: [`Self::render_quantum`] floats for the first voice, then the
+    /// next, for [`Self::voice_count`] voices. Muting doesn't silence them,
+    /// except in a SID tune.
+    #[wasm_bindgen(getter, js_name = voicesPtr)]
+    #[must_use]
+    pub fn voices_ptr(&self) -> *const f32 {
+        self.voices.as_ptr()
+    }
+
+    /// A module has four voices. A SID tune has three. A `.ay` has four: the
+    /// chip's A, B and C, then the Spectrum's own speaker.
+    #[wasm_bindgen(getter, js_name = voiceCount)]
+    #[must_use]
+    pub fn voice_count(&self) -> usize {
+        match &self.inner {
+            #[cfg(feature = "sid")]
+            Inner::Sid(_) => 3,
+            _ => VOICES,
+        }
+    }
+
+    /// The nearest note a voice is holding, or 0 for none. Notes count
+    /// semitones up from C-0, which is 1. A module's own C-1 is 13.
+    #[wasm_bindgen(js_name = voiceNote)]
+    #[must_use]
+    pub fn voice_note(&self, voice: usize) -> u8 {
+        use play198x_core::player::pump::FrameSource;
+        let pitch = match &self.inner {
+            Inner::Module(engine) => {
+                let channel = engine.channels().get(voice).copied().flatten();
+                return channel.map_or(0, |channel| module_note(channel.note));
+            }
+            Inner::Ay(pump) => pump.source().voice_pitch(voice),
+            #[cfg(feature = "sid")]
+            Inner::Sid(pump) => pump.source().voice_pitch(voice),
+        };
+        // A-4, at 440 Hz, is 57 semitones above C-0. The cast saturates.
+        pitch.map_or(0, |hertz| {
+            (58.0 + 12.0 * (hertz / 440.0).log2()).round() as u8
+        })
+    }
+
+    /// The sample a module's channel is playing, counting from 1, or 0.
+    #[wasm_bindgen(js_name = voiceSample)]
+    #[must_use]
+    pub fn voice_sample(&self, voice: usize) -> u8 {
+        match &self.inner {
+            Inner::Module(engine) => engine
+                .channels()
+                .get(voice)
+                .copied()
+                .flatten()
+                .map_or(0, |channel| u8::try_from(channel.sample + 1).unwrap_or(0)),
+            _ => 0,
+        }
+    }
+
+    /// Silence a voice, or bring it back.
+    #[wasm_bindgen(js_name = setMuted)]
+    pub fn set_muted(&mut self, voice: usize, muted: bool) {
+        if voice >= VOICES {
+            return;
+        }
+        match &mut self.inner {
+            Inner::Module(engine) => engine.set_muted(voice, muted),
+            Inner::Ay(pump) => pump.set_voice_muted(voice, muted),
+            #[cfg(feature = "sid")]
+            Inner::Sid(pump) => pump.set_voice_muted(voice, muted),
+        }
+    }
+
+    /// Go to a time in a module, as if it had played to there, so speed,
+    /// volume and held notes are right. Returns whether it applied: a chip
+    /// tune is a program, and has nowhere to jump to.
+    pub fn seek(&mut self, ms: f64) -> bool {
+        let (Inner::Module(engine), Some(timing)) = (&mut self.inner, self.timing) else {
+            return false;
+        };
+        let end = timing.duration.as_secs_f64();
+        let seconds = (ms / 1000.0).clamp(0.0, end);
+        let checkpoint = engine
+            .seeker()
+            .at((seconds * f64::from(self.sample_rate)) as u64);
+        engine.jump(&checkpoint);
+        true
+    }
+
+    /// How far into the song playback is. A module that loops goes back to
+    /// its loop point each time round.
+    #[wasm_bindgen(getter, js_name = elapsedMs)]
+    #[must_use]
+    pub fn elapsed_ms(&self) -> f64 {
+        let frames = match &self.inner {
+            Inner::Module(engine) => engine.elapsed_frames(),
+            Inner::Ay(pump) => pump.elapsed_frames(),
+            #[cfg(feature = "sid")]
+            Inner::Sid(pump) => pump.elapsed_frames(),
+        };
+        let time =
+            std::time::Duration::from_secs_f64(frames as f64 / f64::from(self.sample_rate.max(1)));
+        self.timing
+            .map_or(time, |timing| timing.within(time))
+            .as_secs_f64()
+            * 1000.0
+    }
+
+    /// Whether the song has faded out and stopped. Only a `.ay` that gives
+    /// its length does.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn finished(&self) -> bool {
+        match &self.inner {
+            Inner::Ay(pump) => pump.is_finished(),
+            _ => false,
+        }
     }
 
     /// Start or pause playback. A paused player keeps its position and its
@@ -854,6 +1011,37 @@ impl Player {
     }
 }
 
+/// How many voices any player can have.
+const VOICES: usize = play198x_core::player::pump::VOICES;
+
+/// A module's note, which the core counts from 0 at C-1, on
+/// [`Player::voice_note`]'s scale.
+fn module_note(note: usize) -> u8 {
+    u8::try_from(note + 13).unwrap_or(0)
+}
+
+/// Every pattern in a module, for drawing it as a tracker does: four bytes a
+/// cell, four cells a row, 64 rows a pattern, in pattern order. A cell is its
+/// note (on [`Player::voice_note`]'s scale), sample, effect and parameter,
+/// with 0 for a note or sample that isn't set.
+///
+/// # Errors
+///
+/// When the bytes are not a module the core can read.
+#[wasm_bindgen(js_name = modulePatterns)]
+pub fn module_patterns(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+    let module =
+        play198x_core::decode::module(bytes).map_err(|err| JsError::new(&err.to_string()))?;
+    let mut cells = Vec::new();
+    for pattern in &module.patterns {
+        for cell in pattern.iter().flatten() {
+            let note = play198x_core::engine::note(cell.period).map_or(0, module_note);
+            cells.extend([note, cell.sample, cell.effect, cell.param]);
+        }
+    }
+    Ok(cells)
+}
+
 /// Test-facing accessors, deliberately **not** in the `#[wasm_bindgen] impl`
 /// block above: anything in that block becomes a JS binding, and a
 /// convenient "just copy the samples out for me" method is exactly the
@@ -872,6 +1060,12 @@ impl Player {
     #[must_use]
     pub fn debug_left(&self) -> Vec<f32> {
         self.left.clone()
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn debug_voices(&self) -> Vec<f32> {
+        self.voices.clone()
     }
 
     #[doc(hidden)]
