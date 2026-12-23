@@ -6,4 +6,5 @@
 
 mod ffi;
 pub mod open;
+mod song;
 pub mod tune;

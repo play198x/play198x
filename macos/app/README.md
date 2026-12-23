@@ -2,10 +2,10 @@
 
 A native player and inspector for retro media, written in SwiftUI over
 `play198x-core`. It shows ZX Spectrum, C64 and Amiga pictures, plays ProTracker
-modules with their channels and patterns on view, plays Amiga animations, and
-shows what each file says about itself. It lists the files inside ZIPs and Amiga
-disk images. `.ay` and SID tunes come next: see
-[#122](https://github.com/play198x/play198x/issues/122).
+modules with their channels and patterns on view, plays ZX Spectrum `.ay` and
+C64 PSID tunes with each channel on view, plays Amiga animations, and shows what
+each file says about itself. It lists the files inside ZIPs and Amiga disk
+images. No ROM is included or needed.
 
 It is read-only, and opens each file in its own window or tab. Starting one
 tune pauses the others.

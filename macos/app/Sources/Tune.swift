@@ -8,8 +8,13 @@ final class Tune: @unchecked Sendable {
     static let sampleRate: UInt32 = 48_000
 
     let title: String
-    let formatTag: String
+    let format: String
+    let author: String
+    /// Whatever else the file says: often who published it and when.
+    let comment: String
     let info: P198TuneInfo
+    /// One for each song in the file. Many files leave them empty.
+    let songNames: [String]
     /// Every slot, empty ones included: authors left messages in them.
     let sampleNames: [String]
     private let handle: OpaquePointer
@@ -19,7 +24,10 @@ final class Tune: @unchecked Sendable {
         self.handle = handle
         info = p198_tune_info(handle)
         title = Self.text(handle, P198_TEXT_TITLE.rawValue)
-        formatTag = Self.text(handle, P198_TEXT_FORMAT_TAG.rawValue)
+        format = Self.text(handle, P198_TEXT_FORMAT.rawValue)
+        author = Self.text(handle, P198_TEXT_AUTHOR.rawValue)
+        comment = Self.text(handle, P198_TEXT_COMMENT.rawValue)
+        songNames = (0..<info.songs).map { Self.text(handle, P198_TEXT_SONG.rawValue + $0) }
         sampleNames = (0..<info.sample_slots).map {
             Self.text(handle, P198_TEXT_SAMPLE.rawValue + $0)
         }
@@ -27,7 +35,28 @@ final class Tune: @unchecked Sendable {
 
     deinit { p198_tune_free(handle) }
 
+    var isModule: Bool { info.kind == P198_KIND_MODULE }
+
+    /// Zero when the file does not say, as SID files never do.
     var duration: Double { Double(info.duration_ms) / 1_000 }
+
+    var status: P198Status { p198_tune_status(handle) }
+
+    func channelName(_ channel: Int) -> String {
+        guard info.kind == P198_KIND_AY else { return "\(channel + 1)" }
+        return ["A", "B", "C", "Speaker"][min(channel, 3)]
+    }
+
+    /// Another song from this file, or this one again, paused at its start.
+    func song(_ index: Int) throws -> Tune {
+        var error = [CChar](repeating: 0, count: 1_024)
+        if let handle = error.withUnsafeMutableBufferPointer({
+            p198_tune_song(handle, UInt32(index), $0.baseAddress!, $0.count)
+        }) {
+            return Tune(handle: handle)
+        }
+        throw OpenError(cString: error)
+    }
 
     /// What is being heard when the speaker is `delay` frames behind.
     func position(delay: Int) -> P198Position { p198_tune_position(handle, UInt64(delay)) }

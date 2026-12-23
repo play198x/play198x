@@ -3,6 +3,14 @@ import Foundation
 struct OpenError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
+
+    init(message: String) { self.message = message }
+
+    /// A message the core wrote, up to its NUL.
+    init(cString: [CChar]) {
+        let bytes = cString.prefix { $0 != 0 }.map(UInt8.init(bitPattern:))
+        message = String(decoding: bytes, as: UTF8.self)
+    }
 }
 
 /// What a file turned out to hold.
@@ -33,8 +41,7 @@ enum Media: Sendable {
             defer { p198_picture_free(picture) }
             return .picture(try Picture(info: p198_picture_info(picture)))
         }
-        let message = error.prefix { $0 != 0 }.map(UInt8.init(bitPattern:))
-        throw OpenError(message: String(decoding: message, as: UTF8.self))
+        throw OpenError(cString: error)
     }
 
     static func result(_ open: () throws -> Media) -> Result<Media, OpenError> {

@@ -6,16 +6,13 @@ use std::ffi::CStr;
 use play198x_core::anim::Animation;
 use play198x_core::container::{Container, Entry};
 use play198x_core::decode::Image;
-use play198x_core::engine::Engine;
-use play198x_core::metadata::{ModuleMeta, module_meta};
 use play198x_core::probe::{Confidence, Format, identify};
 use play198x_core::{Error, decode};
 
+use crate::song::{self, Song};
+
 pub enum Opened {
-    Tune {
-        meta: ModuleMeta,
-        engine: Box<Engine>,
-    },
+    Tune(Box<Song>),
     Picture {
         image: Image,
         format: &'static CStr,
@@ -107,7 +104,7 @@ impl Archive {
                 _ => kind(Some(c"ZIP archive"), true, true),
             },
             Ok(Unwrapped::File(bytes)) => match identify(&bytes) {
-                Some((format, _)) => kind(Some(name(format)), opens(format), false),
+                Some((format, _)) => kind(Some(name(format)), opens(format, &bytes), false),
                 None => kind(None, false, false),
             },
             Err(_) => kind(Some(c"Can't be read"), false, false),
@@ -128,38 +125,35 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
         return Err("Play198x doesn't recognise this file.".to_owned());
     };
     match format {
-        Format::ProTracker => {
-            let module = decode::module(bytes).map_err(message)?;
-            Ok(Opened::Tune {
-                meta: module_meta(&module, sample_rate),
-                engine: Box::new(Engine::new(module, sample_rate)),
-            })
+        Format::ProTracker | Format::Ay | Format::Sid => {
+            song::open(bytes.into(), format, None, sample_rate)
+                .map(|song| Opened::Tune(Box::new(song)))
         }
         Format::Anim => {
             let animation = Animation::open(bytes.to_vec()).map_err(message)?;
             Ok(Opened::Animation(Box::new(animation)))
         }
-        _ if opens(format) => Ok(Opened::Picture {
+        _ if opens(format, bytes) => Ok(Opened::Picture {
             image: decode::image(bytes, format).map_err(message)?,
             format: name(format),
             probable: confidence == Confidence::Probable,
         }),
-        Format::Ay => Err(not_yet("a ZX Spectrum .ay tune")),
-        Format::Sid => Err(not_yet("a C64 SID tune")),
-        _ => Err(not_yet("a file from a newer format")),
+        _ => Err("This is a file from a newer format. Play198x can't open those yet.".to_owned()),
     }
 }
 
-fn opens(format: Format) -> bool {
-    matches!(
-        format,
+fn opens(format: Format, bytes: &[u8]) -> bool {
+    match format {
+        Format::Sid => song::sid_opens(bytes),
         Format::ProTracker
-            | Format::Scr
-            | Format::Koala
-            | Format::ArtStudio
-            | Format::Ilbm
-            | Format::Anim
-    )
+        | Format::Ay
+        | Format::Scr
+        | Format::Koala
+        | Format::ArtStudio
+        | Format::Ilbm
+        | Format::Anim => true,
+        _ => false,
+    }
 }
 
 fn name(format: Format) -> &'static CStr {
@@ -176,12 +170,8 @@ fn name(format: Format) -> &'static CStr {
     }
 }
 
-fn not_yet(what: &str) -> String {
-    format!("This is {what}. Play198x can't play those yet.")
-}
-
 /// The core's own message, as a sentence.
-fn message(error: Error) -> String {
+pub fn message(error: Error) -> String {
     let text = error.to_string();
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {

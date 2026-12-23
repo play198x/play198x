@@ -8,32 +8,56 @@ use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char};
 use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use play198x_core::anim::{Animation, DEFAULT_JIFFIES};
 use play198x_core::decode::Image;
-use play198x_core::engine::{Engine, note};
-use play198x_core::metadata::ModuleMeta;
+use play198x_core::engine::note;
+use play198x_core::probe::Format;
 
 use crate::open::{Archive, Opened, open};
-use crate::tune::{CHANNELS, Transport};
+use crate::song::{self, About, Song, Source};
+use crate::tune::{CHANNELS, Status, Transport};
 
 pub struct Tune {
-    meta: ModuleMeta,
+    about: About,
+    song: usize,
+    bytes: Arc<[u8]>,
+    format: Format,
+    sample_rate: u32,
     transport: Transport,
-    /// A panic may have left the engine half-updated, so never run it again.
+    /// A panic may have left the player half-updated, so never run it again.
     broken: AtomicBool,
-    engine: UnsafeCell<Engine>,
+    source: UnsafeCell<Source>,
 }
 
-// SAFETY: every field but `engine` is immutable or thread-safe. Only
-// `p198_tune_render` touches `engine`, and its contract allows one thread at a
+// SAFETY: every field but `source` is immutable or thread-safe. Only
+// `p198_tune_render` touches `source`, and its contract allows one thread at a
 // time.
 unsafe impl Sync for Tune {}
 
+impl Tune {
+    fn new(song: Song, sample_rate: u32) -> *mut Self {
+        Box::into_raw(Box::new(Self {
+            transport: Transport::new(&song, sample_rate),
+            about: song.about,
+            song: song.index,
+            bytes: song.bytes,
+            format: song.format,
+            sample_rate,
+            broken: AtomicBool::new(false),
+            source: UnsafeCell::new(song.source),
+        }))
+    }
+}
+
 #[repr(C)]
 pub struct TuneInfo {
+    kind: u32,
+    songs: u32,
+    song: u32,
     channels: u32,
     patterns: u32,
     orders: u32,
@@ -106,6 +130,10 @@ pub struct Kind {
     is_archive: bool,
 }
 
+/// Where each list starts among `p198_tune_text`'s fields.
+const SAMPLES: u32 = 0x1000;
+const SONGS: u32 = 0x2000;
+
 fn count(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
@@ -156,14 +184,7 @@ unsafe fn hand_over(
     match opened {
         Ok(Opened::Animation(animation)) => file.animation = Box::into_raw(animation),
         Ok(Opened::Archive(archive)) => file.archive = Box::into_raw(Box::new(archive)),
-        Ok(Opened::Tune { meta, engine }) => {
-            file.tune = Box::into_raw(Box::new(Tune {
-                transport: Transport::new(&engine, meta.timing, sample_rate),
-                meta,
-                broken: AtomicBool::new(false),
-                engine: UnsafeCell::new(*engine),
-            }));
-        }
+        Ok(Opened::Tune(song)) => file.tune = Tune::new(*song, sample_rate),
         Ok(Opened::Picture {
             image,
             format,
@@ -177,22 +198,23 @@ unsafe fn hand_over(
                 probable,
             }));
         }
-        Err(message) => {
-            if error_capacity > 0 {
-                let mut end = message.len().min(error_capacity - 1);
-                while !message.is_char_boundary(end) {
-                    end -= 1;
-                }
-                // SAFETY: `end + 1` is within the caller's `error_capacity`
-                // writable bytes.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(message.as_ptr(), error.cast::<u8>(), end);
-                    *error.add(end) = 0;
-                }
-            }
-        }
+        // SAFETY: the caller passes `error_capacity` writable bytes.
+        Err(message) => unsafe { write_error(&message, error, error_capacity) },
     }
     file
+}
+
+/// # Safety
+/// `error` must have `capacity` writable bytes.
+unsafe fn write_error(message: &str, error: *mut c_char, capacity: usize) {
+    if capacity > 0 {
+        let end = message.floor_char_boundary(capacity - 1);
+        // SAFETY: `end + 1` is within the caller's `capacity` writable bytes.
+        unsafe {
+            std::ptr::copy_nonoverlapping(message.as_ptr(), error.cast::<u8>(), end);
+            *error.add(end) = 0;
+        }
+    }
 }
 
 /// # Safety
@@ -325,16 +347,67 @@ pub unsafe extern "C" fn p198_tune_free(tune: *mut Tune) {
 /// # Safety
 /// See `play198x.h`.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_song(
+    tune: *const Tune,
+    song: u32,
+    error: *mut c_char,
+    error_capacity: usize,
+) -> *mut Tune {
+    // SAFETY: the caller passes a live tune.
+    let tune = unsafe { &*tune };
+    let opened = catch_unwind(AssertUnwindSafe(|| {
+        song::open(
+            tune.bytes.clone(),
+            tune.format,
+            Some(song as usize),
+            tune.sample_rate,
+        )
+    }))
+    .unwrap_or_else(|_| Err("Something went wrong while opening this song.".to_owned()));
+    match opened {
+        Ok(song) => Tune::new(song, tune.sample_rate),
+        Err(message) => {
+            // SAFETY: the caller passes `error_capacity` writable bytes.
+            unsafe { write_error(&message, error, error_capacity) };
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_status(tune: *const Tune) -> u32 {
+    // SAFETY: the caller passes a live tune; the fields are atomic.
+    let tune = unsafe { &*tune };
+    if tune.broken.load(Ordering::Relaxed) {
+        return Status::Failed as u32;
+    }
+    tune.transport.status().into()
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn p198_tune_info(tune: *const Tune) -> TuneInfo {
     // SAFETY: the caller passes a live tune.
-    let meta = unsafe { &(*tune).meta };
+    let tune = unsafe { &*tune };
+    let about = &tune.about;
+    let duration = about.duration.unwrap_or_default();
     TuneInfo {
-        channels: u32::from(meta.channels),
-        patterns: count(meta.patterns),
-        orders: count(meta.orders),
-        sample_slots: count(meta.sample_names.len()),
-        duration_ms: u64::try_from(meta.timing.duration.as_millis()).unwrap_or(u64::MAX),
-        loops: meta.timing.loops,
+        kind: match tune.format {
+            Format::Ay => 1,
+            Format::Sid => 2,
+            _ => 0,
+        },
+        songs: count(about.songs.len()),
+        song: count(tune.song),
+        channels: u32::from(about.channels),
+        patterns: count(about.patterns),
+        orders: count(about.orders),
+        sample_slots: count(about.samples.len()),
+        duration_ms: u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+        loops: about.loops,
     }
 }
 
@@ -348,15 +421,18 @@ pub unsafe extern "C" fn p198_tune_text(
     capacity: usize,
 ) -> usize {
     // SAFETY: the caller passes a live tune.
-    let meta = unsafe { &(*tune).meta };
+    let about = unsafe { &(*tune).about };
+    let name = |names: &[String], index: u32| names.get(index as usize).cloned();
     let text = match field {
-        0 => meta.title.as_str(),
-        1 => meta.format_tag.as_str(),
-        slot => meta
-            .sample_names
-            .get(slot as usize - 2)
-            .map_or("", String::as_str),
+        0 => Some(about.title.clone()),
+        1 => Some(about.format.clone()),
+        2 => Some(about.author.clone()),
+        3 => Some(about.comment.clone()),
+        SAMPLES..SONGS => name(&about.samples, field - SAMPLES),
+        SONGS.. => name(&about.songs, field - SONGS),
+        _ => None,
     };
+    let text = text.as_deref().unwrap_or_default();
     // SAFETY: the caller passes `capacity` writable bytes.
     unsafe { copy_text(text, out, capacity) }
 }
@@ -433,10 +509,9 @@ pub unsafe extern "C" fn p198_tune_cell(
     channel: u32,
 ) -> Cell {
     // SAFETY: the caller passes a live tune.
-    let module = unsafe { &(*tune).transport }.seeker().module();
-    let cell = module
-        .patterns
-        .get(pattern as usize)
+    let seeker = unsafe { &(*tune).transport }.seeker();
+    let cell = seeker
+        .and_then(|seeker| seeker.module().patterns.get(pattern as usize))
         .and_then(|rows| rows.get(row as usize)?.get(channel as usize));
     cell.map_or(
         Cell {
@@ -464,9 +539,9 @@ pub unsafe extern "C" fn p198_tune_render(tune: *const Tune, out: *mut f32, fram
     let out = unsafe { std::slice::from_raw_parts_mut(out, frames * 2) };
     if !tune.broken.load(Ordering::Relaxed) {
         // SAFETY: the caller renders a tune from one thread at a time, and
-        // nothing else touches the engine.
-        let engine = unsafe { &mut *tune.engine.get() };
-        let rendered = catch_unwind(AssertUnwindSafe(|| tune.transport.render(engine, out)));
+        // nothing else touches the source.
+        let source = unsafe { &mut *tune.source.get() };
+        let rendered = catch_unwind(AssertUnwindSafe(|| tune.transport.render(source, out)));
         if rendered.is_ok() {
             return;
         }

@@ -58,13 +58,25 @@ typedef struct {
     uint32_t rate;
 } P198AnimationState;
 
+typedef enum {
+    P198_KIND_MODULE = 0,
+    /// Four channels: the AY chip's three, then the Spectrum's speaker.
+    P198_KIND_AY = 1,
+    P198_KIND_SID = 2,
+} P198TuneKind;
+
 typedef struct {
+    P198TuneKind kind;
+    /// How many songs the file holds, and which this is, counting from zero.
+    uint32_t songs;
+    uint32_t song;
     uint32_t channels;
+    /// Zero in a chip tune, as are the next two.
     uint32_t patterns;
     /// Entries in the order table that the song plays.
     uint32_t orders;
     uint32_t sample_slots;
-    /// One pass through the song.
+    /// One pass through the song, or zero when the file does not say.
     uint64_t duration_ms;
     bool loops;
 } P198TuneInfo;
@@ -76,7 +88,8 @@ typedef struct {
     /// Time into the song, back to the loop each time round.
     uint64_t time_ms;
     /// The sample and note each channel is sounding. Both count from 1, with
-    /// zero for a quiet channel; notes run from C-1 to B-3.
+    /// zero for a quiet channel; notes run from C-1 to B-3. A chip tune has no
+    /// samples, and its notes are MIDI's, with A-4 at 69.
     uint8_t samples[4];
     uint8_t notes[4];
 } P198Position;
@@ -91,9 +104,14 @@ typedef struct {
 
 typedef enum {
     P198_TEXT_TITLE = 0,
-    P198_TEXT_FORMAT_TAG = 1,
+    P198_TEXT_FORMAT = 1,
+    P198_TEXT_AUTHOR = 2,
+    /// Whatever else the file says: often who published it and when.
+    P198_TEXT_COMMENT = 3,
     /// Add the sample slot, counting from zero.
-    P198_TEXT_SAMPLE = 2,
+    P198_TEXT_SAMPLE = 0x1000,
+    /// Add the song, counting from zero.
+    P198_TEXT_SONG = 0x2000,
 } P198Text;
 
 /// Opens a copy of `bytes`, with a tune paused. On failure returns neither and
@@ -142,6 +160,22 @@ void p198_animation_free(P198Animation *_Nullable animation);
 /// Frees the tune. No other call may be running or follow.
 void p198_tune_free(P198Tune *_Nullable tune);
 
+/// Opens another song from the same file, or the same one from its start. It
+/// is a new tune, paused. On failure returns NULL and writes to `error`.
+P198Tune *_Nullable p198_tune_song(const P198Tune *_Nonnull tune, uint32_t song,
+                                   char *_Nonnull error, size_t error_capacity);
+
+typedef enum {
+    P198_STATUS_GOING = 0,
+    /// The song reached its end, and is silent from here.
+    P198_STATUS_FINISHED = 1,
+    /// The tune's own program went wrong, and it is silent from here.
+    P198_STATUS_FAILED = 2,
+} P198Status;
+
+/// Safe from any thread.
+P198Status p198_tune_status(const P198Tune *_Nonnull tune);
+
 P198TuneInfo p198_tune_info(const P198Tune *_Nonnull tune);
 
 /// Copies UTF-8 text without a NUL and returns its full length. Call with a
@@ -162,8 +196,8 @@ P198Position p198_tune_position(const P198Tune *_Nonnull tune, uint64_t delay);
 void p198_tune_wave(const P198Tune *_Nonnull tune, uint64_t delay, uint32_t channel,
                     int8_t *_Nonnull out, size_t count);
 
-/// Goes to a time in the song, as if it had played to there. The next render
-/// takes it up.
+/// Goes to a time in a module, as if it had played to there. The next render
+/// takes it up. Does nothing to a chip tune.
 void p198_tune_seek(const P198Tune *_Nonnull tune, uint64_t time_ms);
 
 /// One bit for each channel left out, channel 1 lowest.
