@@ -15,7 +15,8 @@
 4. The apps are **read-only**. They never change, convert or export a file.
    Writing media in another format is Build198x's job.
 5. **One file, one window.** Several can be open, as windows or tabs, but only
-   one tune plays at a time. A file opens paused.
+   one tune plays at a time. A file opens paused. A ZIP or disk image is one
+   file: its window lists what is inside.
 6. The Mac app supports the **latest three versions of macOS**: today 15, 26 and
    27. The oldest is dropped each autumn, when a new one comes out, and the
    oldest supported version must be one the checks run on.

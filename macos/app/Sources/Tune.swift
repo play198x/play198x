@@ -36,9 +36,6 @@ final class Tune: @unchecked Sendable {
     }
 
     private static func text(_ handle: OpaquePointer, _ field: UInt32) -> String {
-        let length = p198_tune_text(handle, field, nil, 0)
-        return String(unsafeUninitializedCapacity: length) { buffer in
-            min(p198_tune_text(handle, field, buffer.baseAddress, buffer.count), buffer.count)
-        }
+        bridgeText { p198_tune_text(handle, field, $0, $1) }
     }
 }

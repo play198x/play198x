@@ -13,7 +13,7 @@ use play198x_core::decode::Image;
 use play198x_core::engine::Engine;
 use play198x_core::metadata::ModuleMeta;
 
-use crate::open::{Opened, open};
+use crate::open::{Archive, Opened, open};
 use crate::tune::Transport;
 
 pub struct Tune {
@@ -72,6 +72,14 @@ pub struct PictureInfo {
 pub struct File {
     tune: *mut Tune,
     picture: *mut Picture,
+    archive: *mut Archive,
+}
+
+#[repr(C)]
+pub struct Kind {
+    name: *const c_char,
+    opens: bool,
+    is_archive: bool,
 }
 
 fn count(value: usize) -> u32 {
@@ -89,11 +97,7 @@ pub unsafe extern "C" fn p198_open(
     error: *mut c_char,
     error_capacity: usize,
 ) -> File {
-    let mut file = File {
-        tune: std::ptr::null_mut(),
-        picture: std::ptr::null_mut(),
-    };
-    let opened = catch_unwind(|| {
+    let opened = || {
         let bytes = if bytes.is_null() || len == 0 {
             Vec::new()
         } else {
@@ -104,9 +108,27 @@ pub unsafe extern "C" fn p198_open(
         // SAFETY: the caller passes a NUL-terminated string.
         let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
         open(bytes, &name, sample_rate)
-    })
-    .unwrap_or_else(|_| Err("Something went wrong while reading this file.".to_owned()));
+    };
+    // SAFETY: the caller passes `error_capacity` writable bytes.
+    unsafe { hand_over(opened, error, error_capacity) }
+}
+
+/// # Safety
+/// `error` must have `error_capacity` writable bytes.
+unsafe fn hand_over(
+    opened: impl FnOnce() -> Result<Opened, String>,
+    error: *mut c_char,
+    error_capacity: usize,
+) -> File {
+    let mut file = File {
+        tune: std::ptr::null_mut(),
+        picture: std::ptr::null_mut(),
+        archive: std::ptr::null_mut(),
+    };
+    let opened = catch_unwind(AssertUnwindSafe(opened))
+        .unwrap_or_else(|_| Err("Something went wrong while reading this file.".to_owned()));
     match opened {
+        Ok(Opened::Archive(archive)) => file.archive = Box::into_raw(Box::new(archive)),
         Ok(Opened::Tune { meta, engine }) => {
             file.tune = Box::into_raw(Box::new(Tune {
                 meta,
@@ -144,6 +166,86 @@ pub unsafe extern "C" fn p198_open(
         }
     }
     file
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_archive_count(archive: *const Archive) -> usize {
+    // SAFETY: the caller passes a live archive.
+    unsafe { &*archive }.entries().len()
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_archive_path(
+    archive: *const Archive,
+    index: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the caller passes a live archive.
+    let entry = unsafe { &*archive }.entries().get(index);
+    // SAFETY: the caller passes `capacity` writable bytes.
+    unsafe { copy_text(entry.map_or("", |entry| &entry.path), out, capacity) }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_archive_kind(archive: *const Archive, index: usize) -> Kind {
+    // SAFETY: the caller passes a live archive.
+    let archive = unsafe { &*archive };
+    catch_unwind(AssertUnwindSafe(|| archive.kind(index))).map_or(
+        Kind {
+            name: std::ptr::null(),
+            opens: false,
+            is_archive: false,
+        },
+        |kind| Kind {
+            name: kind.name.map_or(std::ptr::null(), CStr::as_ptr),
+            opens: kind.opens,
+            is_archive: kind.is_archive,
+        },
+    )
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_archive_open(
+    archive: *const Archive,
+    index: usize,
+    sample_rate: u32,
+    error: *mut c_char,
+    error_capacity: usize,
+) -> File {
+    // SAFETY: the caller passes a live archive.
+    let archive = unsafe { &*archive };
+    // SAFETY: the caller passes `error_capacity` writable bytes.
+    unsafe { hand_over(|| archive.open(index, sample_rate), error, error_capacity) }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_archive_free(archive: *mut Archive) {
+    if !archive.is_null() {
+        // SAFETY: the pointer came from an opened file and is freed once.
+        drop(unsafe { Box::from_raw(archive) });
+    }
+}
+
+/// # Safety
+/// `out` must be null or have `capacity` writable bytes.
+unsafe fn copy_text(text: &str, out: *mut u8, capacity: usize) -> usize {
+    if !out.is_null() {
+        let len = text.len().min(capacity);
+        // SAFETY: at most `capacity` bytes are written.
+        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), out, len) };
+    }
+    text.len()
 }
 
 /// # Safety
@@ -221,12 +323,8 @@ pub unsafe extern "C" fn p198_tune_text(
             .get(slot as usize - 2)
             .map_or("", String::as_str),
     };
-    if !out.is_null() {
-        let len = text.len().min(capacity);
-        // SAFETY: the caller passes `capacity` writable bytes.
-        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), out, len) };
-    }
-    text.len()
+    // SAFETY: the caller passes `capacity` writable bytes.
+    unsafe { copy_text(text, out, capacity) }
 }
 
 /// # Safety
