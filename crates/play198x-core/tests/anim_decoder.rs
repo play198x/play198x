@@ -296,6 +296,56 @@ fn a_short_cmap_changes_only_the_entries_it_carries() {
 // --- Timing ---
 
 #[test]
+fn show_goes_to_any_frame_as_if_played_there() {
+    let deltas: Vec<_> = (0..6u8)
+        .map(|n| DeltaFrame {
+            extra: vec![(*b"CMAP", vec![n, 0, 0, 255, n, 0])],
+            ..delta(1, column0(vec![Op::Skip(n % 3 + 1), Op::Same(1, 1 << n)]))
+        })
+        .collect();
+    let file = anim::anim(&mono(), &deltas);
+    let mut played = open(file.clone());
+    let mut frames = vec![played.rgba().to_vec()];
+    while played.advance().unwrap() {
+        frames.push(played.rgba().to_vec());
+    }
+    assert_eq!(frames.len(), 7);
+    let mut shown = open(file);
+    for frame in [5, 2, 3, 3, 6, 0, 1, 99] {
+        shown.show(frame).unwrap();
+        let frame = frame.min(6);
+        assert_eq!(shown.frame_index(), frame);
+        assert!(shown.rgba() == frames[frame], "frame {frame}");
+    }
+    assert!(!shown.is_playing());
+}
+
+#[test]
+fn looping_holds_the_last_frame_then_starts_again() {
+    let file = anim::anim(
+        &mono(),
+        &[DeltaFrame::unchanged(6), DeltaFrame::unchanged(12)],
+    );
+    let mut animation = open(file);
+    animation.set_looping(true);
+    animation.set_playing(true);
+    // Held for 6, 12 and 12 jiffies, so 0.5 s all round.
+    let mut seen = Vec::new();
+    for _ in 0..11 {
+        seen.push(animation.frame_index());
+        animation.tick(Duration::from_millis(100)).unwrap();
+    }
+    assert_eq!(seen, [0, 1, 1, 2, 2, 0, 1, 1, 2, 2, 0]);
+    assert!(animation.is_playing());
+
+    let mut still = open(anim::anim(&mono(), &[]));
+    still.set_looping(true);
+    still.set_playing(true);
+    assert!(!still.tick(Duration::from_secs(9)).unwrap());
+    assert!(!still.is_playing(), "one frame has nothing to loop");
+}
+
+#[test]
 fn each_frame_is_held_for_the_next_frames_reltime() {
     let a = open(anim::anim(
         &mono(),
