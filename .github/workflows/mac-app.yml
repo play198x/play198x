@@ -14,9 +14,14 @@ permissions:
 
 jobs:
   mac:
-    name: Build and test
-    # Intel runners are far easier to get. Development covers Apple silicon.
-    runs-on: macos-15-intel
+    name: Build and test (${{ matrix.os }})
+    # The oldest version of macOS the app supports, and the one after it. Both
+    # are Apple silicon. Development covers the newest.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

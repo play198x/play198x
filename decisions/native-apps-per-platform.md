@@ -20,8 +20,9 @@
 6. The Mac app supports the **latest three versions of macOS**: today 15, 26 and
    27. The oldest is dropped each autumn, when a new one comes out, and the
    oldest supported version must be one the checks run on.
-7. **Intel Macs are on the way out.** Support ends shortly, so nothing new
-   should depend on it. Until then the app still builds for them.
+7. The Mac app is for **Apple silicon only**. macOS 27 is the first version that
+   doesn't run on Intel, so support ends with it. Anyone can still build from
+   source on an Intel Mac, but we don't test that or promise it works.
 
 This replaces the choice of GPUI in the
 [first design](https://github.com/play198x/docs/blob/main/specs/2026-08-25-data-driven-core-design.md).
@@ -42,10 +43,8 @@ interface in the core holds that down, and so does not starting the second app
 until the first has settled.
 
 Three versions of macOS are the ones Apple usually still sends security fixes
-to. The app is developed on macOS 27 and nothing tests 26 yet. macOS 26 is also
-the last to run on Intel. GitHub tests the app on an Intel Mac
-with macOS 15, because those are the machines it has free, so dropping Intel
-means moving that check to Apple silicon first.
+to. The app is developed on macOS 27, and GitHub tests it on 15 and 26. All three
+are on Apple silicon.
 
 ## How the Mac app reaches the core
 
