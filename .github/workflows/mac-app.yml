@@ -30,5 +30,17 @@ jobs:
           cargo clippy --locked --manifest-path macos/app/bridge/Cargo.toml --all-targets -- -D warnings
       - name: Test
         run: macos/app/build.sh test
+      - name: Show where a test crashed
+        if: failure()
+        run: |
+          sleep 20 # Reports are written after the crash.
+          for report in ~/Library/Logs/DiagnosticReports/*.ips; do
+            [ -e "$report" ] || continue
+            echo "$report"
+            tail -n +2 "$report" | jq -r '
+              .usedImages as $images | .exception, .asi, .termination,
+              (.threads[] | select(.triggered) | .frames[:40][]
+                | "\($images[.imageIndex].name // "?")  \(.symbol // "?")  \(.sourceFile // ""):\(.sourceLine // "")")'
+          done
       - name: Build
         run: macos/app/build.sh
