@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Play a tune</title>
-<meta name="description" content="Play and pause a tune, and follow its position.">
+<meta name="description" content="Play, seek, mute channels and follow the pattern.">
 <link rel="stylesheet" href="help.css">
 </head>
 <body>
@@ -12,8 +12,19 @@
 <p>A file opens paused. Click the Play button or press Space to start it, and again to pause it.</p>
 <p>Only one tune plays at a time. Starting a second tune pauses the first, and each keeps its place.</p>
 <p>When a tune ends, it starts again. To stop it, pause it or close its window.</p>
-<h2>Follow the position</h2>
-<p>A module is a list of short patterns, played in order. Under the title, <strong>Position</strong> shows how far through that list you are, and <strong>row</strong> counts from 0 to 63 within the current pattern.</p>
+<h2>Go to another part of the tune</h2>
+<p>Drag the slider under the title and let go. The tune carries on from there as if it had played to that point, with the same speed, volume and held notes.</p>
+<h2>Listen to one channel</h2>
+<p>Each channel has its own box, showing the shape of its sound, its note and its sample. Click a box to mute that channel, and click again to bring it back. Option-click to hear that channel alone, and Option-click again to hear them all. You can also Control-click a box for the same choices.</p>
+<p>A muted channel keeps moving, so you can see what you're missing.</p>
+<h2>Read the pattern</h2>
+<p>A module is a list of short patterns, played in order, with 64 rows each. The pattern moves up as the tune plays, and the row you're hearing is highlighted. Each channel has a column, read like this:</p>
+<table>
+<tr><th>C-2</th><td>The note and its octave. C#2 is the next note up.</td></tr>
+<tr><th>01</th><td>The number of the sample that plays it.</td></tr>
+<tr><th>A0F</th><td>An effect, such as a slide or a change of volume, in hexadecimal.</td></tr>
+<tr><th>···</th><td>Nothing new. A note already sounding carries on.</td></tr>
+</table>
 <h2>Change where the sound plays</h2>
 <p>Play198x uses the Mac's sound output. Choose another in Control Centre or in System Settings, under Sound. The tune carries on.</p>
 </body>

@@ -58,7 +58,21 @@ typedef struct {
     uint32_t order;
     uint32_t pattern;
     uint32_t row;
+    /// Time into the song, back to the loop each time round.
+    uint64_t time_ms;
+    /// The sample and note each channel is sounding. Both count from 1, with
+    /// zero for a quiet channel; notes run from C-1 to B-3.
+    uint8_t samples[4];
+    uint8_t notes[4];
 } P198Position;
+
+/// One channel's entry in one row. The note and sample are zero when empty.
+typedef struct {
+    uint8_t note;
+    uint8_t sample;
+    uint8_t effect;
+    uint8_t param;
+} P198Cell;
 
 typedef enum {
     P198_TEXT_TITLE = 0,
@@ -106,10 +120,28 @@ size_t p198_tune_text(const P198Tune *_Nonnull tune, uint32_t field,
 void p198_tune_set_playing(const P198Tune *_Nonnull tune, bool playing);
 
 /// Safe from any thread.
-P198Position p198_tune_position(const P198Tune *_Nonnull tune);
+///
+/// `delay` is how many frames the speaker is behind p198_tune_render, so this
+/// is what is being heard. After a seek it is where the seek went.
+P198Position p198_tune_position(const P198Tune *_Nonnull tune, uint64_t delay);
+
+/// The last `count` frames heard from one channel, muted or not, oldest first.
+void p198_tune_wave(const P198Tune *_Nonnull tune, uint64_t delay, uint32_t channel,
+                    int8_t *_Nonnull out, size_t count);
+
+/// Goes to a time in the song, as if it had played to there. The next render
+/// takes it up.
+void p198_tune_seek(const P198Tune *_Nonnull tune, uint64_t time_ms);
+
+/// One bit for each channel left out, channel 1 lowest.
+void p198_tune_set_muted(const P198Tune *_Nonnull tune, uint32_t channels);
+
+/// Reads the song itself, wherever it is playing.
+P198Cell p198_tune_cell(const P198Tune *_Nonnull tune, uint32_t pattern, uint32_t row,
+                        uint32_t channel);
 
 /// Fills `frames` interleaved stereo frames, with silence when paused.
-/// Never locks or allocates. Only one thread may render a tune at a time.
+/// Never waits or allocates. Only one thread may render a tune at a time.
 void p198_tune_render(const P198Tune *_Nonnull tune, float *_Nonnull out, size_t frames);
 
 #endif

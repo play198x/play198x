@@ -8,13 +8,14 @@ use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use play198x_core::decode::Image;
-use play198x_core::engine::Engine;
+use play198x_core::engine::{Engine, note};
 use play198x_core::metadata::ModuleMeta;
 
 use crate::open::{Archive, Opened, open};
-use crate::tune::Transport;
+use crate::tune::{CHANNELS, Transport};
 
 pub struct Tune {
     meta: ModuleMeta,
@@ -24,7 +25,7 @@ pub struct Tune {
     engine: UnsafeCell<Engine>,
 }
 
-// SAFETY: every field but `engine` is immutable or atomic. Only
+// SAFETY: every field but `engine` is immutable or thread-safe. Only
 // `p198_tune_render` touches `engine`, and its contract allows one thread at a
 // time.
 unsafe impl Sync for Tune {}
@@ -44,6 +45,17 @@ pub struct Position {
     order: u32,
     pattern: u32,
     row: u32,
+    time_ms: u64,
+    samples: [u8; CHANNELS],
+    notes: [u8; CHANNELS],
+}
+
+#[repr(C)]
+pub struct Cell {
+    note: u8,
+    sample: u8,
+    effect: u8,
+    param: u8,
 }
 
 pub struct Picture {
@@ -110,13 +122,14 @@ pub unsafe extern "C" fn p198_open(
         open(bytes, &name, sample_rate)
     };
     // SAFETY: the caller passes `error_capacity` writable bytes.
-    unsafe { hand_over(opened, error, error_capacity) }
+    unsafe { hand_over(opened, sample_rate, error, error_capacity) }
 }
 
 /// # Safety
 /// `error` must have `error_capacity` writable bytes.
 unsafe fn hand_over(
     opened: impl FnOnce() -> Result<Opened, String>,
+    sample_rate: u32,
     error: *mut c_char,
     error_capacity: usize,
 ) -> File {
@@ -131,8 +144,8 @@ unsafe fn hand_over(
         Ok(Opened::Archive(archive)) => file.archive = Box::into_raw(Box::new(archive)),
         Ok(Opened::Tune { meta, engine }) => {
             file.tune = Box::into_raw(Box::new(Tune {
+                transport: Transport::new(&engine, meta.timing, sample_rate),
                 meta,
-                transport: Transport::default(),
                 broken: AtomicBool::new(false),
                 engine: UnsafeCell::new(*engine),
             }));
@@ -224,7 +237,14 @@ pub unsafe extern "C" fn p198_archive_open(
     // SAFETY: the caller passes a live archive.
     let archive = unsafe { &*archive };
     // SAFETY: the caller passes `error_capacity` writable bytes.
-    unsafe { hand_over(|| archive.open(index, sample_rate), error, error_capacity) }
+    unsafe {
+        hand_over(
+            || archive.open(index, sample_rate),
+            sample_rate,
+            error,
+            error_capacity,
+        )
+    }
 }
 
 /// # Safety
@@ -338,14 +358,86 @@ pub unsafe extern "C" fn p198_tune_set_playing(tune: *const Tune, playing: bool)
 /// # Safety
 /// See `play198x.h`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn p198_tune_position(tune: *const Tune) -> Position {
-    // SAFETY: the caller passes a live tune; the field is atomic.
-    let (order, pattern, row) = unsafe { &(*tune).transport }.position();
+pub unsafe extern "C" fn p198_tune_position(tune: *const Tune, delay: u64) -> Position {
+    // SAFETY: the caller passes a live tune; the field is thread-safe.
+    let transport = unsafe { &(*tune).transport };
+    let moment = transport.moment(delay);
     Position {
-        order,
-        pattern,
-        row,
+        order: moment.order.into(),
+        pattern: moment.pattern.into(),
+        row: moment.row.into(),
+        time_ms: u64::try_from(transport.time(moment).as_millis()).unwrap_or(u64::MAX),
+        samples: moment.channels.map(|(sample, _)| sample),
+        notes: moment.channels.map(|(_, note)| note),
     }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_wave(
+    tune: *const Tune,
+    delay: u64,
+    channel: u32,
+    out: *mut i8,
+    count: usize,
+) {
+    // SAFETY: the caller passes a live tune; the field is thread-safe.
+    let transport = unsafe { &(*tune).transport };
+    // SAFETY: the caller passes `count` writable bytes.
+    let out = unsafe { std::slice::from_raw_parts_mut(out, count) };
+    transport.wave(delay, channel as usize, out);
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_seek(tune: *const Tune, time_ms: u64) {
+    // SAFETY: the caller passes a live tune; the field is thread-safe.
+    let transport = unsafe { &(*tune).transport };
+    // The walk only reads, so a panic leaves the tune where it was.
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        transport.seek(Duration::from_millis(time_ms));
+    }));
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_set_muted(tune: *const Tune, channels: u32) {
+    // SAFETY: the caller passes a live tune; the field is atomic.
+    unsafe { &(*tune).transport }.set_muted(channels);
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_tune_cell(
+    tune: *const Tune,
+    pattern: u32,
+    row: u32,
+    channel: u32,
+) -> Cell {
+    // SAFETY: the caller passes a live tune.
+    let module = unsafe { &(*tune).transport }.seeker().module();
+    let cell = module
+        .patterns
+        .get(pattern as usize)
+        .and_then(|rows| rows.get(row as usize)?.get(channel as usize));
+    cell.map_or(
+        Cell {
+            note: 0,
+            sample: 0,
+            effect: 0,
+            param: 0,
+        },
+        |cell| Cell {
+            note: note(cell.period).map_or(0, |note| u8::try_from(note + 1).unwrap_or(0)),
+            sample: cell.sample,
+            effect: cell.effect,
+            param: cell.param,
+        },
+    )
 }
 
 /// # Safety

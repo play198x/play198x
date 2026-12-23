@@ -27,7 +27,30 @@ final class Tune: @unchecked Sendable {
 
     deinit { p198_tune_free(handle) }
 
-    var position: P198Position { p198_tune_position(handle) }
+    var duration: Double { Double(info.duration_ms) / 1_000 }
+
+    /// What is being heard when the speaker is `delay` frames behind.
+    func position(delay: Int) -> P198Position { p198_tune_position(handle, UInt64(delay)) }
+
+    /// The last `count` frames heard from one channel, oldest first.
+    func wave(channel: Int, delay: Int, count: Int) -> [Int8] {
+        [Int8](unsafeUninitializedCapacity: count) { buffer, initialised in
+            p198_tune_wave(handle, UInt64(delay), UInt32(channel), buffer.baseAddress!, count)
+            initialised = count
+        }
+    }
+
+    func cell(pattern: Int, row: Int, channel: Int) -> P198Cell {
+        p198_tune_cell(handle, UInt32(pattern), UInt32(row), UInt32(channel))
+    }
+
+    func seek(to seconds: Double) {
+        p198_tune_seek(handle, UInt64((max(seconds, 0) * 1_000).rounded()))
+    }
+
+    func setMuted(_ channels: Set<Int>) {
+        p198_tune_set_muted(handle, channels.reduce(0) { $0 | 1 << UInt32($1) })
+    }
 
     func setPlaying(_ playing: Bool) { p198_tune_set_playing(handle, playing) }
 

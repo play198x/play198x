@@ -2,7 +2,7 @@
 
 A native player and inspector for retro media, written in SwiftUI over
 `play198x-core`. It shows ZX Spectrum, C64 and Amiga pictures, plays ProTracker
-modules, and shows what each file says about itself. It lists
+modules with their channels and patterns on view, and shows what each file says about itself. It lists
 the files inside ZIPs and Amiga disk images. Animations, `.ay` and SID tunes come
 next: see
 [#122](https://github.com/play198x/play198x/issues/122).
@@ -45,6 +45,8 @@ anything it describes.
 
 ## How it fits together
 
-`bridge/` is the C interface between Swift and Rust. The
+`bridge/` is the C interface between Swift and Rust. It also keeps the last second
+or so of what was played, so the display can match a Bluetooth speaker that is
+running behind. The
 [decision record](../../decisions/native-apps-per-platform.md) explains the
 approach.
