@@ -6,6 +6,6 @@ struct Play198xApp: App {
         DocumentGroup(viewing: RetroFile.self) { file in
             FileView(file: file.document)
         }
-        .defaultSize(width: 800, height: 620)
+        .defaultSize(width: 900, height: 660)
     }
 }

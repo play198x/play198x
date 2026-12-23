@@ -3,25 +3,11 @@ import SwiftUI
 struct PictureView: View {
     let picture: Picture
     let fileName: String
-    @AppStorage("showsPictureDetails") private var showsDetails = true
 
     var body: some View {
         PictureCanvas(picture: picture)
             .accessibilityLabel(fileName)
-            .inspector(isPresented: $showsDetails) {
-                PictureDetails(picture: picture)
-                    .inspectorColumnWidth(min: 220, ideal: 240, max: 360)
-            }
-            .toolbar {
-                Button {
-                    showsDetails.toggle()
-                } label: {
-                    Label(
-                        showsDetails ? "Hide Details" : "Show Details", systemImage: "sidebar.trailing")
-                }
-                .keyboardShortcut("i")
-                .help(showsDetails ? "Hide the details (Command-I)" : "Show the details (Command-I)")
-            }
+            .details { PictureDetails(picture: picture) }
     }
 }
 

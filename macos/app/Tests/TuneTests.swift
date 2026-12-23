@@ -46,7 +46,7 @@ final class TuneTests: XCTestCase {
     func testOpensPausedAndSilent() throws {
         let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(Set(Self.render(tune, frames: 4_800)), [0])
-        XCTAssertEqual(tune.position.row, 0)
+        XCTAssertEqual(tune.position(delay: 0).row, 0)
     }
 
     /// The Mac's audio graph must hand on exactly what the core rendered.
@@ -74,6 +74,36 @@ final class TuneTests: XCTestCase {
         }
         let worst = zip(expected, actual).map { abs($0 - $1) }.max() ?? 1
         XCTAssertLessThan(worst, 1e-6)
+    }
+
+    @MainActor func testSeeksWhilePausedAndMutesChannels() throws {
+        let player = TunePlayer(tune: try openTune(Self.module(), name: "test.mod"))
+        // Rows last 120 ms, so 4 seconds is a little into row 33.
+        player.seek(to: 4)
+        XCTAssertEqual(player.position.time_ms, 4_000)
+        XCTAssertEqual(player.position.row, 33)
+        XCTAssertFalse(player.isPlaying)
+
+        player.toggleSolo(1)
+        XCTAssertEqual(player.muted, [0, 2, 3])
+        player.tune.setPlaying(true)
+        XCTAssertEqual(Set(Self.render(player.tune, frames: 4_800)), [0], "only channel 1 has a note")
+        XCTAssertGreaterThan(player.wave(channel: 0, count: 4_800).max() ?? 0, 50, "and still shows it")
+        player.toggleSolo(1)
+        XCTAssertEqual(player.muted, [])
+        XCTAssertGreaterThan(Self.render(player.tune, frames: 4_800).max() ?? 0, 0.01)
+        player.toggleMute(0)
+        XCTAssertEqual(player.muted, [0])
+    }
+
+    func testWritesPatternsAsTrackersDo() throws {
+        let tune = try openTune(Self.module(), name: "test.mod")
+        XCTAssertEqual(Notes.text(tune.cell(pattern: 0, row: 16, channel: 0)), "C-2 01 ···")
+        XCTAssertEqual(Notes.text(tune.cell(pattern: 0, row: 1, channel: 0)), "··· ·· ···")
+        XCTAssertEqual(Notes.text(tune.cell(pattern: 9, row: 99, channel: 9)), "··· ·· ···")
+        XCTAssertEqual(Notes.text(P198Cell(note: 36, sample: 31, effect: 12, param: 10)), "B-3 31 C0A")
+        XCTAssertEqual(Wave.start(of: Array(repeating: 0, count: 1_536)), 768)
+        XCTAssertEqual(Wave.start(of: [-1, -1, 1] + Array(repeating: 0, count: 1_533)), 1)
     }
 
     @MainActor func testStartingOneTunePausesTheOther() throws {
@@ -130,7 +160,7 @@ final class TuneTests: XCTestCase {
         try audio.play()
         try await Task.sleep(for: .seconds(20))
         audio.pause()
-        let position = tune.position
+        let position = tune.position(delay: 0)
         try await Task.sleep(for: .seconds(5))
         print("RESULT overloads at \(overloads), playing from 0 to 20 s")
         XCTAssertGreaterThan(Int(position.order) * 64 + Int(position.row), 0)

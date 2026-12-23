@@ -28,6 +28,7 @@ jobs:
         run: |
           cargo fmt --check --manifest-path macos/app/bridge/Cargo.toml
           cargo clippy --locked --manifest-path macos/app/bridge/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path macos/app/bridge/Cargo.toml
       - name: Test
         run: macos/app/build.sh test
       - name: Show where a test crashed

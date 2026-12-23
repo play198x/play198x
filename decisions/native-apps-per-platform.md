@@ -52,7 +52,9 @@ means moving that check to Apple silicon first.
 `macos/app/bridge` exposes the core through a small C interface. Only its `ffi`
 module may use unsafe code. The Mac's audio thread renders straight from the
 core, without a queue or a lock, because the module engine never allocates while
-rendering. Play, pause and position cross threads as atomic values.
+rendering. Play, pause, mutes and position cross threads as atomic values. A seek is worked
+out on the interface's thread and picked up by the audio thread, which never
+waits for it.
 
 `.ay` and SID tunes can allocate when a frame grows. Check that before they
 render on the audio thread.

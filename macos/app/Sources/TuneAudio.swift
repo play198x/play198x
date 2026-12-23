@@ -27,6 +27,13 @@ final class TuneAudio {
 
     deinit { engine.stop() }
 
+    /// How many frames the speaker is behind the samples being rendered. Over
+    /// Bluetooth it can be a good part of a second.
+    var delay: Int {
+        let latency = engine.outputNode.presentationLatency * Double(Tune.sampleRate)
+        return latency.isFinite ? Int(min(max(latency, 0), 48_000)) : 0
+    }
+
     func play() throws {
         tune.setPlaying(true)
         if !engine.isRunning { try engine.start() }
