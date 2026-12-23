@@ -1,9 +1,9 @@
 # Play198x for Mac
 
 A native player and inspector for retro media, written in SwiftUI over
-`play198x-core`. This first version plays ProTracker modules and shows what
-they say about themselves. Pictures, animations, `.ay` and SID tunes, and
-choosing a file inside a ZIP or disk image come next: see
+`play198x-core`. It shows ZX Spectrum, C64 and Amiga pictures, plays ProTracker
+modules, and shows what each file says about itself. Animations, `.ay` and SID
+tunes, and choosing a file inside a ZIP or disk image come next: see
 [#122](https://github.com/play198x/play198x/issues/122).
 
 It is read-only, and opens each file in its own window or tab. Starting one
@@ -31,7 +31,7 @@ macos/app/build.sh test
 ```
 
 The tests check that the Mac's audio output carries exactly the samples the core
-rendered. Set `TEST_RUNNER_PLAY198X_MOD` to a real module's path to also time
+rendered, and that a picture's window draws exactly the core's pixels. Set `TEST_RUNNER_PLAY198X_MOD` to a real module's path to also time
 rendering and play 20 seconds of it, muted, on the real output.
 
 ## Icon and help

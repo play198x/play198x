@@ -2,53 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use play198x_core::container::Container;
 use play198x_core::engine::{Engine, ModulePosition};
-use play198x_core::metadata::{ModuleMeta, module_meta};
-use play198x_core::probe::{Format, identify};
-use play198x_core::{Error, decode};
-
-/// Everything read once when the file opens, plus the player.
-pub struct Opened {
-    pub meta: ModuleMeta,
-    pub engine: Engine,
-}
-
-/// Open the one tune in `bytes`. Errors are messages for the listener.
-pub fn open(bytes: Vec<u8>, name: &str, sample_rate: u32) -> Result<Opened, String> {
-    let container = Container::from_bytes(bytes, name).map_err(message)?;
-    let entries = container.entries().map_err(message)?;
-    let [entry] = entries.as_slice() else {
-        return Err(format!(
-            "This holds {} files. Play198x can't list them yet.",
-            entries.len()
-        ));
-    };
-    let bytes = container.read(&entry.path).map_err(message)?;
-    match identify(&bytes) {
-        Some((Format::ProTracker, _)) => {}
-        Some((format, _)) => {
-            return Err(format!(
-                "This is a {format:?} file. Play198x plays only MODs so far."
-            ));
-        }
-        None => return Err("Play198x doesn't recognise this file.".to_owned()),
-    }
-    let module = decode::module(&bytes).map_err(message)?;
-    Ok(Opened {
-        meta: module_meta(&module, sample_rate),
-        engine: Engine::new(module, sample_rate),
-    })
-}
-
-/// The core's own message, as a sentence.
-fn message(error: Error) -> String {
-    let text = error.to_string();
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        format!("{}{}.", first.to_uppercase(), chars.as_str())
-    })
-}
 
 /// The transport, crossing threads without a lock: the interface asks, and the
 /// audio thread answers once per buffer.

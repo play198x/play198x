@@ -5,8 +5,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// One open tune. Every function takes a live pointer from p198_tune_open.
+/// One open tune or picture. Every function takes a live pointer from p198_open.
 typedef struct P198Tune P198Tune;
+typedef struct P198Picture P198Picture;
+
+/// What a file turned out to be: one is set, or neither if it did not open.
+typedef struct {
+    P198Tune *_Nullable tune;
+    P198Picture *_Nullable picture;
+} P198File;
+
+typedef struct {
+    /// Never freed.
+    const char *_Nonnull format;
+    /// The file has no signature, so `format` is a guess from its size.
+    bool probable;
+    uint32_t width;
+    uint32_t height;
+    /// The shape of one pixel: 2 by 1 is twice as wide as it is tall.
+    uint32_t pixel_width;
+    uint32_t pixel_height;
+    /// Opaque RGBA rows, `width * height * 4` bytes, until the picture is freed.
+    const uint8_t *_Nonnull pixels;
+    uint32_t colours;
+    /// Red, green and blue bytes, `colours * 3`, until the picture is freed.
+    const uint8_t *_Nonnull palette;
+} P198PictureInfo;
 
 typedef struct {
     uint32_t channels;
@@ -32,11 +56,14 @@ typedef enum {
     P198_TEXT_SAMPLE = 2,
 } P198Text;
 
-/// Opens a copy of `bytes`, paused. On failure returns NULL and writes a
-/// NUL-terminated UTF-8 message to `error`, cut short if it does not fit.
-P198Tune *_Nullable p198_tune_open(const uint8_t *_Nullable bytes, size_t len,
-                                   const char *_Nonnull name, uint32_t sample_rate,
-                                   char *_Nonnull error, size_t error_capacity);
+/// Opens a copy of `bytes`, with a tune paused. On failure returns neither and
+/// writes a NUL-terminated UTF-8 message to `error`, cut short if it does not fit.
+P198File p198_open(const uint8_t *_Nullable bytes, size_t len, const char *_Nonnull name,
+                   uint32_t sample_rate, char *_Nonnull error, size_t error_capacity);
+
+P198PictureInfo p198_picture_info(const P198Picture *_Nonnull picture);
+
+void p198_picture_free(P198Picture *_Nullable picture);
 
 /// Frees the tune. No other call may be running or follow.
 void p198_tune_free(P198Tune *_Nullable tune);
