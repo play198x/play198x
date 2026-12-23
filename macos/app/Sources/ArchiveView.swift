@@ -16,7 +16,7 @@ struct ArchiveView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 230)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 230, max: 320)
             .overlay {
                 if folders == nil { ProgressView("Looking inside…") }
             }
