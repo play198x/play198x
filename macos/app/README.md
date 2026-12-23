@@ -21,8 +21,8 @@ macos/app/build.sh
 open "macos/app/.build/xcode/Build/Products/Release/Play198x.app"
 ```
 
-The app is built for this Mac only and is not signed for distribution. Open a
-file from the File menu, drop one on a window or the Dock icon, or use **Open
+This build is not signed for distribution; see [Release](#release). Open a file
+from the File menu, drop one on a window or the Dock icon, or use **Open
 With** in Finder. Press Space to play and pause.
 
 ## Test
@@ -35,6 +35,25 @@ The tests check that the Mac's audio output carries exactly the samples the core
 rendered, and that a picture's window draws exactly the core's pixels. Set
 `TEST_RUNNER_PLAY198X_TUNE` to a real tune's path to also time
 rendering and play 20 seconds of it, muted, on the real output.
+
+## Release
+
+`package.sh <folder>` builds the app and puts it in `Play198x.dmg`. On your own
+Mac that image is unsigned, which is enough to try it there.
+
+The **Mac release** workflow runs the same script with the Developer ID
+certificate and has Apple notarise the result. Run it from `main`:
+
+- **With no version**, it publishes nothing. The disk image is in the run's
+  `mac-app` artifact.
+- **With a version**, such as `0.1.0`, it also publishes a release tagged
+  `mac-v0.1.0`. The app has its own versions, apart from the library's.
+
+It needs six organisation secrets, with the names and steps in
+[Emu198x's signing guide](https://github.com/emu198x/emu198x/blob/main/.github/macos-signing.md).
+
+`licences.py` writes the Licences page in Help from the libraries the app
+contains. It stops the build if one has a licence nobody has checked.
 
 ## Icon and help
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the app for this Mac. `build.sh test` runs the tests instead.
+# package.sh sets VERSION and CODESIGN_IDENTITY for a release.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -13,6 +14,7 @@ help=.build/Play198x.help
 rm -rf "$help"
 cp -R Help "$help"
 pages="$help/Contents/Resources/en.lproj"
+./licences.py "$pages/licences.html"
 hiutil -I lsm -Caf "$pages/search.helpindex" "$pages"
 hiutil -I corespotlight -Caf "$pages/search.cshelpindex" "$pages"
 xcodegen generate --quiet
@@ -26,7 +28,14 @@ if [[ "${1:-build}" == test ]]; then
   xcrun xcresulttool get test-results summary --path "$results" | grep '"failureText"'
   exit 1
 fi
-xcodebuild "${common[@]}" -configuration Release build
+# Xcode's debugging permission has no place in a release build.
+release=(CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO)
+[[ -z ${VERSION:-} ]] || release+=(MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$VERSION")
+if [[ -n ${CODESIGN_IDENTITY:-} ]]; then
+  team=${CODESIGN_IDENTITY##*(} # The bracketed end of the certificate's name.
+  release+=(CODE_SIGN_IDENTITY="$CODESIGN_IDENTITY" DEVELOPMENT_TEAM="${team%)}" OTHER_CODE_SIGN_FLAGS=--timestamp)
+fi
+xcodebuild "${common[@]}" -configuration Release "${release[@]}" build
 app="$PWD/.build/xcode/Build/Products/Release/Play198x.app"
 codesign --verify --strict "$app"
 printf '%s\n' "$app"
