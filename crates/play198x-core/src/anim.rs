@@ -21,8 +21,8 @@
 //! Operation 5 applies each delta to the frame two back, so two planar
 //! buffers alternate. Both start as the initial frame. Each delta patches the
 //! buffer not on screen, which is then shown, and the two swap. No other
-//! frame is kept, and there is no random access: [`Animation::restart`]
-//! decodes the initial frame again.
+//! frame is kept, so [`Animation::restart`] decodes the initial frame again
+//! and [`Animation::show`] replays from there to go back.
 //!
 //! Each `DLTA` starts with sixteen big-endian pointers, offsets from the
 //! start of the chunk; the first `n_planes` locate each plane's data, and a
@@ -116,6 +116,7 @@ pub struct Animation {
     index: usize,
     forced: Option<NonZeroU32>,
     playing: bool,
+    looping: bool,
     /// Time spent on the shown frame, in nanoseconds × 60.
     elapsed: u128,
 }
@@ -172,6 +173,7 @@ impl Animation {
             index: 0,
             forced: None,
             playing: false,
+            looping: false,
             elapsed: 0,
         };
         animation.render()?;
@@ -247,6 +249,35 @@ impl Animation {
         self.playing
     }
 
+    /// Start again after the last frame, once it has been held for its time,
+    /// rather than stopping on it. Off when an animation opens.
+    pub fn set_looping(&mut self, looping: bool) {
+        self.looping = looping;
+    }
+
+    /// Whether playback starts again after the last frame.
+    #[must_use]
+    pub fn is_looping(&self) -> bool {
+        self.looping
+    }
+
+    /// Show frame `frame`, or the last if there are not that many. Going back
+    /// applies every delta from the start; nothing between is rendered.
+    /// Playing or paused is left as it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::advance`].
+    pub fn show(&mut self, frame: usize) -> Result<(), Error> {
+        let frame = frame.min(self.info.frames - 1);
+        if frame < self.index {
+            self.rewind()?;
+        }
+        while self.index < frame && self.step()? {}
+        self.elapsed = 0;
+        self.render()
+    }
+
     /// Show the next frame. Returns `false`, and changes nothing, on the last
     /// frame: the stream stops there, and looping is the caller's choice,
     /// made with [`Self::restart`].
@@ -257,6 +288,15 @@ impl Animation {
     /// that leaves a pixel's index without a colour. Structure and deltas
     /// were checked when the animation was opened.
     pub fn advance(&mut self) -> Result<bool, Error> {
+        let stepped = self.step()?;
+        if stepped {
+            self.render()?;
+        }
+        Ok(stepped)
+    }
+
+    /// [`Self::advance`] without rendering.
+    fn step(&mut self) -> Result<bool, Error> {
         let Some(delta) = self.deltas.get(self.index) else {
             return Ok(false);
         };
@@ -280,7 +320,6 @@ impl Animation {
         }
         self.index = frame;
         self.elapsed = 0;
-        self.render()?;
         Ok(true)
     }
 
@@ -292,6 +331,12 @@ impl Animation {
     /// [`Error::Decode`] only if the initial frame no longer decodes, which
     /// [`Self::open`] has already ruled out.
     pub fn restart(&mut self) -> Result<(), Error> {
+        self.rewind()?;
+        self.render()
+    }
+
+    /// [`Self::restart`] without rendering.
+    fn rewind(&mut self) -> Result<(), Error> {
         let first = ilbm::decode_planar(&self.bytes[self.initial.clone()])
             .map_err(|err| refuse(format!("initial frame: {err}")))?;
         // Copied into the buffers already held rather than replacing them, so
@@ -306,11 +351,11 @@ impl Animation {
         self.palette.clone_from(&self.initial_palette);
         self.index = 0;
         self.elapsed = 0;
-        self.render()
+        Ok(())
     }
 
     /// Let `elapsed` pass. While playing, shows every frame that falls due,
-    /// and stops playing on the last frame. Returns whether the frame on
+    /// and stops playing on the last frame unless looping. Returns whether the frame on
     /// screen changed.
     ///
     /// # Errors
@@ -325,7 +370,8 @@ impl Animation {
             .saturating_add(elapsed.as_nanos().saturating_mul(60));
         let mut changed = false;
         loop {
-            if self.at_end() {
+            let end = self.at_end();
+            if end && (!self.looping || self.info.frames == 1) {
                 self.playing = false;
                 self.elapsed = 0;
                 return Ok(changed);
@@ -335,7 +381,11 @@ impl Animation {
                 return Ok(changed);
             }
             let left = self.elapsed - due;
-            self.advance()?;
+            if end {
+                self.restart()?;
+            } else {
+                self.advance()?;
+            }
             self.elapsed = left;
             changed = true;
         }
