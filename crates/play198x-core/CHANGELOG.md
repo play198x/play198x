@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.10](https://github.com/play198x/play198x/compare/play198x-core-v0.4.9...play198x-core-v0.4.10) - 2026-12-23
+
+### Added
+
+- *(core)* go to any frame of an animation, and loop
+- *(core)* seek in a module, mute channels and read them apart
+
+### Fixed
+
+- *(core)* play Amiga animations at the speed they were made for
+- open 82-cylinder Amiga disk images
+- *(core)* give interlaced Amiga pictures their proper shape
+
 ## [0.4.9](https://github.com/play198x/play198x/compare/play198x-core-v0.4.8...play198x-core-v0.4.9) - 2026-12-16
 
 ### Fixed
