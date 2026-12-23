@@ -30,6 +30,8 @@ struct MediaView: View {
             TuneView(tune: tune, fileName: name)
         case .success(.picture(let picture)):
             PictureView(picture: picture, fileName: name)
+        case .success(.film(let film)):
+            FilmView(film: film, fileName: name)
         case .success(.archive(let archive)):
             ArchiveView(archive: archive)
         case .failure(let error):

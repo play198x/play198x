@@ -57,10 +57,9 @@ final class PictureTests: XCTestCase {
     }
 
     func testRefusesOtherFilesWithAReadableMessage() {
-        let animation = Data("FORM".utf8) + Data([0, 0, 0, 4]) + Data("ANIM".utf8)
         for (data, expected) in [
             (Data(), "doesn't recognise"), (Data("hello".utf8), "doesn't recognise"),
-            (animation, "an Amiga animation"),
+            (Data("FORM".utf8) + Data([0, 0, 0, 4]) + Data("ANIM".utf8), "no initial FORM ILBM"),
         ] {
             XCTAssertThrowsError(try Media(data: data, name: "x")) { error in
                 XCTAssertTrue(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
