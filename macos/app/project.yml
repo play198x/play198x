@@ -14,17 +14,26 @@ targets:
   Play198x:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - Assets.xcassets
+      # Made by build.sh from Help, with its search index.
+      - path: .build/Play198x.help
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.play198x.Play198x
         CODE_SIGN_ENTITLEMENTS: App.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: .build/App-Info.plist
       properties:
         CFBundleShortVersionString: "0.1.0"
         LSApplicationCategoryType: public.app-category.music
+        CFBundleHelpBookFolder: Play198x.help
+        CFBundleHelpBookName: org.play198x.Play198x.help
         CFBundleDocumentTypes:
           - CFBundleTypeName: Retro media file
             CFBundleTypeRole: Viewer
