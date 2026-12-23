@@ -32,7 +32,7 @@ if ($Action -eq 'Install') {
     # Set only the two leaf keys. Never set .ilbm's default value.
     $created = @()
     try {
-        foreach ($path in @("$classes\$class", $server, "$classes\.ilbm", "$classes\.ilbm\ShellEx", $key)) {
+        foreach ($path in @("$classes\CLSID", "$classes\$class", $server, "$classes\.ilbm", "$classes\.ilbm\ShellEx", $key)) {
             if (-not (Test-Path -LiteralPath $path)) {
                 New-Item -Path $path | Out-Null
                 $created = @($path) + $created
