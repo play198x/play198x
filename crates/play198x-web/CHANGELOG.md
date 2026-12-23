@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- `Player` hands over each voice's own samples through `voicesPtr` and
+  `voiceCount`, says what each is playing with `voiceNote` and `voiceSample`,
+  and mutes one with `setMuted`.
+- `Player.seek` goes to a time in a module as if it had played to there, and
+  `elapsedMs` says how far any tune has got.
+- `modulePatterns` returns a module's patterns, for drawing as a tracker does.
+
+### Changed
+
+- A `.ay` song that gives its length fades out and stops there, and `finished`
+  says so. It used to play on until paused.
+
+### Fixed
+
+- SID tunes that set their own speed on the C64's timer play at that speed.
+  They were all played at 60 Hz.
+
 ## [0.3.3] - 2026-12-23
 
 ### Changed
