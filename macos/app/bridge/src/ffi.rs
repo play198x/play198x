@@ -9,10 +9,12 @@ use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use play198x_core::decode::Image;
 use play198x_core::engine::Engine;
 use play198x_core::metadata::ModuleMeta;
 
-use crate::tune::{Transport, open};
+use crate::open::{Opened, open};
+use crate::tune::Transport;
 
 pub struct Tune {
     meta: ModuleMeta,
@@ -44,6 +46,34 @@ pub struct Position {
     row: u32,
 }
 
+pub struct Picture {
+    image: Image,
+    format: &'static CStr,
+    probable: bool,
+    /// The palette as red, green and blue bytes.
+    palette: Vec<u8>,
+}
+
+#[repr(C)]
+pub struct PictureInfo {
+    format: *const c_char,
+    probable: bool,
+    width: u32,
+    height: u32,
+    pixel_width: u32,
+    pixel_height: u32,
+    pixels: *const u8,
+    colours: u32,
+    palette: *const u8,
+}
+
+/// At most one is set.
+#[repr(C)]
+pub struct File {
+    tune: *mut Tune,
+    picture: *mut Picture,
+}
+
 fn count(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
@@ -51,14 +81,18 @@ fn count(value: usize) -> u32 {
 /// # Safety
 /// See `play198x.h`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn p198_tune_open(
+pub unsafe extern "C" fn p198_open(
     bytes: *const u8,
     len: usize,
     name: *const c_char,
     sample_rate: u32,
     error: *mut c_char,
     error_capacity: usize,
-) -> *mut Tune {
+) -> File {
+    let mut file = File {
+        tune: std::ptr::null_mut(),
+        picture: std::ptr::null_mut(),
+    };
     let opened = catch_unwind(|| {
         let bytes = if bytes.is_null() || len == 0 {
             Vec::new()
@@ -73,12 +107,27 @@ pub unsafe extern "C" fn p198_tune_open(
     })
     .unwrap_or_else(|_| Err("Something went wrong while reading this file.".to_owned()));
     match opened {
-        Ok(opened) => Box::into_raw(Box::new(Tune {
-            meta: opened.meta,
-            transport: Transport::default(),
-            broken: AtomicBool::new(false),
-            engine: UnsafeCell::new(opened.engine),
-        })),
+        Ok(Opened::Tune { meta, engine }) => {
+            file.tune = Box::into_raw(Box::new(Tune {
+                meta,
+                transport: Transport::default(),
+                broken: AtomicBool::new(false),
+                engine: UnsafeCell::new(*engine),
+            }));
+        }
+        Ok(Opened::Picture {
+            image,
+            format,
+            probable,
+        }) => {
+            let palette = image.palette.iter().flat_map(|&(r, g, b)| [r, g, b]);
+            file.picture = Box::into_raw(Box::new(Picture {
+                palette: palette.collect(),
+                image,
+                format,
+                probable,
+            }));
+        }
         Err(message) => {
             if error_capacity > 0 {
                 let mut end = message.len().min(error_capacity - 1);
@@ -92,8 +141,38 @@ pub unsafe extern "C" fn p198_tune_open(
                     *error.add(end) = 0;
                 }
             }
-            std::ptr::null_mut()
         }
+    }
+    file
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_picture_info(picture: *const Picture) -> PictureInfo {
+    // SAFETY: the caller passes a live picture.
+    let picture = unsafe { &*picture };
+    let image = &picture.image;
+    PictureInfo {
+        format: picture.format.as_ptr(),
+        probable: picture.probable,
+        width: image.width,
+        height: image.height,
+        pixel_width: image.pixel_aspect.0,
+        pixel_height: image.pixel_aspect.1,
+        pixels: image.rgba.as_ptr(),
+        colours: count(image.palette.len()),
+        palette: picture.palette.as_ptr(),
+    }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_picture_free(picture: *mut Picture) {
+    if !picture.is_null() {
+        // SAFETY: the pointer came from `p198_open` and is freed once.
+        drop(unsafe { Box::from_raw(picture) });
     }
 }
 
@@ -102,7 +181,7 @@ pub unsafe extern "C" fn p198_tune_open(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn p198_tune_free(tune: *mut Tune) {
     if !tune.is_null() {
-        // SAFETY: the pointer came from `p198_tune_open` and is freed once.
+        // SAFETY: the pointer came from `p198_open` and is freed once.
         drop(unsafe { Box::from_raw(tune) });
     }
 }

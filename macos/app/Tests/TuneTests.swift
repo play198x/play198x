@@ -2,6 +2,13 @@ import AVFAudio
 import CoreAudio
 import XCTest
 
+func openTune(_ data: Data, name: String) throws -> Tune {
+    guard case .tune(let tune) = try Media(data: data, name: name) else {
+        throw OpenError(message: "\(name) is not a tune")
+    }
+    return tune
+}
+
 final class TuneTests: XCTestCase {
     /// A one-pattern module: a square wave on channel 1, a note every 16 rows.
     static func module(title: String = "bridge test") -> Data {
@@ -26,7 +33,7 @@ final class TuneTests: XCTestCase {
     }
 
     func testReportsWhatTheCoreRead() throws {
-        let tune = try Tune(data: Self.module(), name: "test.mod")
+        let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(tune.title, "bridge test")
         XCTAssertEqual(tune.formatTag, "M.K.")
         XCTAssertEqual(tune.info.channels, 4)
@@ -36,19 +43,8 @@ final class TuneTests: XCTestCase {
         XCTAssertEqual(tune.info.duration_ms, 7_680)
     }
 
-    func testRefusesOtherFilesWithAReadableMessage() {
-        for (data, expected) in [
-            (Data(), "doesn't recognise"), (Data("hello".utf8), "doesn't recognise"),
-            (Data(count: 6_912), "plays only MODs"),
-        ] {
-            XCTAssertThrowsError(try Tune(data: data, name: "x")) { error in
-                XCTAssertTrue(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
-            }
-        }
-    }
-
     func testOpensPausedAndSilent() throws {
-        let tune = try Tune(data: Self.module(), name: "test.mod")
+        let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(Set(Self.render(tune, frames: 4_800)), [0])
         XCTAssertEqual(tune.position.row, 0)
     }
@@ -56,12 +52,12 @@ final class TuneTests: XCTestCase {
     /// The Mac's audio graph must hand on exactly what the core rendered.
     @MainActor func testAudioGraphMatchesTheCore() throws {
         let frames = 48_000
-        let direct = try Tune(data: Self.module(), name: "test.mod")
+        let direct = try openTune(Self.module(), name: "test.mod")
         direct.setPlaying(true)
         let expected = Self.render(direct, frames: frames)
         XCTAssertGreaterThan(expected.max() ?? 0, 0.01)
 
-        let tune = try Tune(data: Self.module(), name: "test.mod")
+        let tune = try openTune(Self.module(), name: "test.mod")
         let audio = TuneAudio(tune: tune)
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         try audio.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
@@ -82,7 +78,7 @@ final class TuneTests: XCTestCase {
 
     @MainActor func testStartingOneTunePausesTheOther() throws {
         let players = try (0..<2).map { _ in
-            TunePlayer(tune: try Tune(data: Self.module(), name: "test.mod"))
+            TunePlayer(tune: try openTune(Self.module(), name: "test.mod"))
         }
         try XCTSkipIf(Self.outputDevice() == nil, "this Mac has no sound output")
         players[0].play()
@@ -102,7 +98,7 @@ final class TuneTests: XCTestCase {
         let data = try Data(contentsOf: url)
 
         // The whole song, in buffers as small as the Mac is likely to ask for.
-        let timed = try Tune(data: data, name: url.lastPathComponent)
+        let timed = try openTune(data, name: url.lastPathComponent)
         timed.setPlaying(true)
         let frames = 128
         var out = [Float](repeating: 0, count: frames * 2)
@@ -128,7 +124,7 @@ final class TuneTests: XCTestCase {
         let listener: AudioObjectPropertyListenerBlock = { _, _ in overloads.append(clock.now - start) }
         XCTAssertEqual(AudioObjectAddPropertyListenerBlock(device, &address, .main, listener), noErr)
         defer { AudioObjectRemovePropertyListenerBlock(device, &address, .main, listener) }
-        let tune = try Tune(data: data, name: url.lastPathComponent)
+        let tune = try openTune(data, name: url.lastPathComponent)
         let audio = TuneAudio(tune: tune)
         audio.engine.mainMixerNode.outputVolume = 0
         try audio.play()

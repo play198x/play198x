@@ -6,12 +6,14 @@ struct FileView: View {
 
     var body: some View {
         Group {
-            switch file.tune {
-            case .success(let tune):
+            switch file.media {
+            case .success(.tune(let tune)):
                 TuneView(tune: tune, fileName: file.name)
+            case .success(.picture(let picture)):
+                PictureView(picture: picture, fileName: file.name)
             case .failure(let error):
                 ContentUnavailableView(
-                    "Can't Play \(file.name)", systemImage: "questionmark.folder",
+                    "Can't Open \(file.name)", systemImage: "questionmark.folder",
                     description: Text(error.message))
             }
         }

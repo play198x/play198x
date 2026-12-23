@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// One opened file. A file that can't be played still opens, so its window can
+/// One opened file. A file that can't be read still opens, so its window can
 /// say why.
 struct RetroFile: FileDocument {
     /// Amiga modules are often named `mod.title`, so an extension proves
@@ -9,12 +9,12 @@ struct RetroFile: FileDocument {
     static let readableContentTypes: [UTType] = [.data]
 
     let name: String
-    let tune: Result<Tune, TuneError>
+    let media: Result<Media, OpenError>
 
     init(name: String, data: Data) {
         self.name = name
-        tune = Result { try Tune(data: data, name: name) }
-            .mapError { $0 as? TuneError ?? TuneError(message: $0.localizedDescription) }
+        media = Result { try Media(data: data, name: name) }
+            .mapError { $0 as? OpenError ?? OpenError(message: $0.localizedDescription) }
     }
 
     init(configuration: ReadConfiguration) throws {

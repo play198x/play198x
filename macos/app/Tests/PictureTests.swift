@@ -1,0 +1,119 @@
+import SwiftUI
+import XCTest
+
+final class PictureTests: XCTestCase {
+    /// Bright white ink on blue paper, with a different pattern in each byte.
+    private static let screen =
+        Data((0..<6_144).map { UInt8(truncatingIfNeeded: $0 &* 37) })
+        + Data(repeating: 0b0100_1111, count: 768)
+
+    /// `COLOR0` blue and `COLOR1` yellow, one plane, 16 by 2.
+    private static func ilbm(viewMode: UInt32) -> Data {
+        func chunk(_ name: String, _ body: [UInt8]) -> [UInt8] {
+            Array(name.utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian, Array.init) + body
+        }
+        let body =
+            Array("ILBM".utf8)
+            + chunk("BMHD", [0, 16, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 10, 11, 1, 64, 1, 0])
+            + chunk("CMAP", [0, 0, 255, 255, 255, 0])
+            + chunk("CAMG", withUnsafeBytes(of: viewMode.bigEndian, Array.init))
+            + chunk("BODY", [0xF0, 0x00, 0x00, 0x0F])
+        return Data(chunk("FORM", body))
+    }
+
+    private static func open(_ data: Data) throws -> Picture {
+        guard case .picture(let picture) = try Media(data: data, name: "test") else {
+            throw OpenError(message: "not a picture")
+        }
+        return picture
+    }
+
+    private static func bytes(_ image: CGImage) throws -> [UInt8] {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        var out = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &out, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return out
+    }
+
+    func testReportsWhatTheCoreRead() throws {
+        let picture = try Self.open(Self.screen)
+        XCTAssertEqual(picture.format, "ZX Spectrum screen")
+        XCTAssertTrue(picture.isGuess)
+        XCTAssertEqual([picture.image.width, picture.image.height], [256, 192])
+        XCTAssertEqual(picture.palette.count, 16)
+        // Byte 1 is 37, 0b00100101, in the cell beside byte 0's eight blanks.
+        let row = try Self.bytes(picture.image)
+        let blue = (8..<16).map { row[$0 * 4] == 0 }
+        XCTAssertEqual(blue, [true, true, false, true, true, false, true, false])
+
+        let ilbm = try Self.open(Self.ilbm(viewMode: 0))
+        XCTAssertFalse(ilbm.isGuess)
+        XCTAssertEqual(ilbm.palette, [.init(red: 0, green: 0, blue: 255), .init(red: 255, green: 255, blue: 0)])
+    }
+
+    func testRefusesOtherFilesWithAReadableMessage() {
+        let animation = Data("FORM".utf8) + Data([0, 0, 0, 4]) + Data("ANIM".utf8)
+        for (data, expected) in [
+            (Data(), "doesn't recognise"), (Data("hello".utf8), "doesn't recognise"),
+            (animation, "an Amiga animation"),
+        ] {
+            XCTAssertThrowsError(try Media(data: data, name: "x")) { error in
+                XCTAssertTrue(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
+            }
+        }
+    }
+
+    func testPixelsKeepTheirShapeAndOneSize() throws {
+        let screen = try Self.open(Self.screen)
+        // Three times fits 800 by 600 and four times doesn't.
+        XCTAssertEqual(
+            screen.displaySize(in: CGSize(width: 800, height: 600), scale: 1).size,
+            CGSize(width: 768, height: 576))
+        // A Retina screen can go up in half points.
+        XCTAssertEqual(
+            screen.displaySize(in: CGSize(width: 700, height: 600), scale: 2).size,
+            CGSize(width: 640, height: 480))
+        let small = screen.displaySize(in: CGSize(width: 128, height: 600), scale: 1)
+        XCTAssertEqual(small.size, CGSize(width: 128, height: 96))
+        XCTAssertFalse(small.isExact)
+
+        // 16 by 2 in each mode: low, high, low interlaced, high interlaced.
+        for (mode, size) in [
+            (0, [160, 20]), (0x8000, [160, 40]), (0x4, [160, 10]), (0x8004, [160, 20]),
+        ] as [(UInt32, [CGFloat])] {
+            let shown = try Self.open(Self.ilbm(viewMode: mode))
+                .displaySize(in: CGSize(width: 160, height: 900), scale: 1)
+            XCTAssertEqual([shown.size.width, shown.size.height], size, "mode \(mode)")
+        }
+    }
+
+    /// What reaches the screen must be the core's pixels, each a solid block.
+    @MainActor func testTheWindowDrawsExactlyTheCoresPixels() throws {
+        let picture = try Self.open(Self.screen)
+        // An odd margin, so centring has to round to a whole pixel.
+        let (width, height, zoom) = (775, 581, 3)
+        let renderer = ImageRenderer(
+            content: PictureCanvas(picture: picture).frame(width: CGFloat(width), height: CGFloat(height)))
+        renderer.scale = 1
+        let shown = try XCTUnwrap(renderer.cgImage)
+        XCTAssertEqual([shown.width, shown.height], [width, height])
+        let actual = try Self.bytes(shown)
+        let expected = try Self.bytes(picture.image)
+        let (left, top) = ((width - 256 * zoom) / 2, (height - 192 * zoom) / 2)
+        var wrong = 0
+        for y in 0..<(192 * zoom) {
+            for x in 0..<(256 * zoom) {
+                let (from, to) = ((y / zoom * 256 + x / zoom) * 4, ((top + y) * width + left + x) * 4)
+                if (0..<3).contains(where: { abs(Int(expected[from + $0]) - Int(actual[to + $0])) > 1 }) {
+                    wrong += 1
+                }
+            }
+        }
+        XCTAssertEqual(wrong, 0, "wrong pixels")
+    }
+}

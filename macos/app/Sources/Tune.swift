@@ -1,10 +1,5 @@
 import Foundation
 
-struct TuneError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
-}
-
 /// One tune held by the Rust core.
 ///
 /// Sendable because the bridge's calls are safe from any thread, except
@@ -19,17 +14,8 @@ final class Tune: @unchecked Sendable {
     let sampleNames: [String]
     private let handle: OpaquePointer
 
-    init(data: Data, name: String) throws {
-        var error = [CChar](repeating: 0, count: 1_024)
-        let handle = data.withUnsafeBytes { bytes in
-            p198_tune_open(
-                bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, name,
-                Self.sampleRate, &error, error.count)
-        }
-        guard let handle else {
-            let message = error.prefix { $0 != 0 }.map(UInt8.init(bitPattern:))
-            throw TuneError(message: String(decoding: message, as: UTF8.self))
-        }
+    /// Takes over the core's tune and frees it.
+    init(handle: OpaquePointer) {
         self.handle = handle
         info = p198_tune_info(handle)
         title = Self.text(handle, P198_TEXT_TITLE.rawValue)
