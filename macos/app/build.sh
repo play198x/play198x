@@ -19,7 +19,12 @@ xcodegen generate --quiet
 common=(-project Play198x.xcodeproj -scheme Play198x -derivedDataPath .build/xcode
   -destination "platform=macOS,arch=$(uname -m)" -quiet)
 if [[ "${1:-build}" == test ]]; then
-  exec xcodebuild "${common[@]}" test
+  results=.build/tests.xcresult
+  rm -rf "$results"
+  xcodebuild "${common[@]}" -resultBundlePath "$results" test && exit
+  # -quiet names the failing tests but not why they failed.
+  xcrun xcresulttool get test-results summary --path "$results" | grep '"failureText"'
+  exit 1
 fi
 xcodebuild "${common[@]}" -configuration Release build
 app="$PWD/.build/xcode/Build/Products/Release/Play198x.app"

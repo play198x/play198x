@@ -98,22 +98,25 @@ final class PictureTests: XCTestCase {
         // An odd margin, so centring has to round to a whole pixel.
         let (width, height, zoom) = (775, 581, 3)
         let renderer = ImageRenderer(
-            content: PictureCanvas(picture: picture).frame(width: CGFloat(width), height: CGFloat(height)))
+            content: PictureCanvas(picture: picture)
+                .frame(width: CGFloat(width), height: CGFloat(height))
+                .environment(\.displayScale, 1))
         renderer.scale = 1
         let shown = try XCTUnwrap(renderer.cgImage)
         XCTAssertEqual([shown.width, shown.height], [width, height])
         let actual = try Self.bytes(shown)
         let expected = try Self.bytes(picture.image)
         let (left, top) = ((width - 256 * zoom) / 2, (height - 192 * zoom) / 2)
-        var wrong = 0
+        var wrong: [String] = []
         for y in 0..<(192 * zoom) {
             for x in 0..<(256 * zoom) {
                 let (from, to) = ((y / zoom * 256 + x / zoom) * 4, ((top + y) * width + left + x) * 4)
                 if (0..<3).contains(where: { abs(Int(expected[from + $0]) - Int(actual[to + $0])) > 1 }) {
-                    wrong += 1
+                    let (want, got) = (expected[from..<from + 3], actual[to..<to + 3])
+                    wrong.append("\(x),\(y) wants \(Array(want)) got \(Array(got))")
                 }
             }
         }
-        XCTAssertEqual(wrong, 0, "wrong pixels")
+        XCTAssertEqual(wrong.count, 0, "\(wrong.prefix(8)), \(String(describing: shown.colorSpace))")
     }
 }
