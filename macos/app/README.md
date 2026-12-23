@@ -12,9 +12,9 @@ tune pauses the others.
 
 ## Build
 
-You need macOS 15 or later, Xcode with the Swift 6 compiler,
-[XcodeGen](https://github.com/yonaskolb/XcodeGen) and the repository's Rust
-toolchain.
+You need an Apple silicon Mac with macOS 15 or later, Xcode with the Swift 6
+compiler, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and the repository's
+Rust toolchain. It may build on an Intel Mac too, but nobody tests that.
 
 ```sh
 macos/app/build.sh
