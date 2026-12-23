@@ -32,7 +32,7 @@ jobs:
       # so no unreviewed dependency bump rides along with the release. fuzz/
       # is its own workspace too, and its lockfile pins play198x-core the same
       # way, which would fail the Fuzz job's --locked build. So do the Linux
-      # thumbnailer and the macOS Quick Look and app bridges, which their own workflows
-      # build with --locked.
-      release-branch-command: cargo update -p play198x-core --manifest-path crates/play198x-web/Cargo.toml && cargo update -p play198x-core --manifest-path fuzz/Cargo.toml && cargo update -p play198x-core --manifest-path linux/thumbnailer/Cargo.toml && cargo update -p play198x-core --manifest-path macos/quicklook/bridge/Cargo.toml && cargo update -p play198x-core --manifest-path macos/app/bridge/Cargo.toml
+      # thumbnailer, the macOS Quick Look and app bridges and the Windows
+      # thumbnailer, which their own workflows build with --locked.
+      release-branch-command: cargo update -p play198x-core --manifest-path crates/play198x-web/Cargo.toml && cargo update -p play198x-core --manifest-path fuzz/Cargo.toml && cargo update -p play198x-core --manifest-path linux/thumbnailer/Cargo.toml && cargo update -p play198x-core --manifest-path macos/quicklook/bridge/Cargo.toml && cargo update -p play198x-core --manifest-path macos/app/bridge/Cargo.toml && cargo update -p play198x-core --manifest-path windows/thumbnail/Cargo.toml
       release-branch-commit-message: "chore(release): point the web shell's, fuzz and prototype lockfiles at the released version"
