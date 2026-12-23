@@ -32,7 +32,8 @@ macos/app/build.sh test
 ```
 
 The tests check that the Mac's audio output carries exactly the samples the core
-rendered, and that a picture's window draws exactly the core's pixels. Set `TEST_RUNNER_PLAY198X_MOD` to a real module's path to also time
+rendered, and that a picture's window draws exactly the core's pixels. Set
+`TEST_RUNNER_PLAY198X_TUNE` to a real tune's path to also time
 rendering and play 20 seconds of it, muted, on the real output.
 
 ## Icon and help
