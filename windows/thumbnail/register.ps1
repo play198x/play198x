@@ -1,8 +1,11 @@
 # Run from a 64-bit PowerShell session as the user who wants thumbnails.
 param([Parameter(Mandatory)][ValidateSet('Install','Uninstall')][string]$Action)
 $ErrorActionPreference = 'Stop'
-if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
-    throw 'Use x64 PowerShell on x64 Windows.'
+# Explorer loads the DLL natively, so an emulated PowerShell is the wrong one.
+$machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+$native = (Get-ItemProperty -LiteralPath $machine).PROCESSOR_ARCHITECTURE
+if ($native -notin 'AMD64', 'ARM64' -or $env:PROCESSOR_ARCHITECTURE -ne $native) {
+    throw 'Use the native 64-bit PowerShell on x64 or Arm64 Windows.'
 }
 $id = '{7174325A-7161-4EC1-A3FE-FFA706582BE2}'
 $category = '{E357FCCD-A995-4576-B01F-234630154E96}'
