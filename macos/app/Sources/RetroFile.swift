@@ -13,8 +13,7 @@ struct RetroFile: FileDocument {
 
     init(name: String, data: Data) {
         self.name = name
-        media = Result { try Media(data: data, name: name) }
-            .mapError { $0 as? OpenError ?? OpenError(message: $0.localizedDescription) }
+        media = Media.result { try Media(data: data, name: name) }
     }
 
     init(configuration: ReadConfiguration) throws {

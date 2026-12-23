@@ -5,15 +5,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// One open tune or picture. Every function takes a live pointer from p198_open.
+/// One open tune, picture or archive. Every function takes a live pointer from p198_open.
 typedef struct P198Tune P198Tune;
 typedef struct P198Picture P198Picture;
+/// A ZIP or disk image with several files in it.
+typedef struct P198Archive P198Archive;
 
 /// What a file turned out to be: one is set, or neither if it did not open.
 typedef struct {
     P198Tune *_Nullable tune;
     P198Picture *_Nullable picture;
+    P198Archive *_Nullable archive;
 } P198File;
+
+typedef struct {
+    /// Never freed. NULL when the file isn't recognised.
+    const char *_Nullable name;
+    /// Whether p198_archive_open is worth trying.
+    bool opens;
+    bool is_archive;
+} P198Kind;
 
 typedef struct {
     /// Never freed.
@@ -60,6 +71,22 @@ typedef enum {
 /// writes a NUL-terminated UTF-8 message to `error`, cut short if it does not fit.
 P198File p198_open(const uint8_t *_Nullable bytes, size_t len, const char *_Nonnull name,
                    uint32_t sample_rate, char *_Nonnull error, size_t error_capacity);
+
+/// The archive calls are safe from any thread. Files count from zero.
+size_t p198_archive_count(const P198Archive *_Nonnull archive);
+
+/// Copies the file's path inside the archive, as p198_tune_text does.
+size_t p198_archive_path(const P198Archive *_Nonnull archive, size_t index,
+                         uint8_t *_Nullable out, size_t capacity);
+
+/// Reads the file to see what it is, without decoding it.
+P198Kind p198_archive_kind(const P198Archive *_Nonnull archive, size_t index);
+
+/// Opens one file, as p198_open does. It may be another archive.
+P198File p198_archive_open(const P198Archive *_Nonnull archive, size_t index,
+                           uint32_t sample_rate, char *_Nonnull error, size_t error_capacity);
+
+void p198_archive_free(P198Archive *_Nullable archive);
 
 P198PictureInfo p198_picture_info(const P198Picture *_Nonnull picture);
 
