@@ -79,7 +79,7 @@ private struct TimeSlider: View {
                 HStack {
                     Text(clock(time))
                     Slider(
-                        value: Binding(get: { time }, set: move), in: 0...max(player.tune.duration, 0.1)
+                        value: Binding(get: { time }, set: { move(to: $0) }), in: 0...max(player.tune.duration, 0.1)
                     ) {
                         Text("Time")
                     } onEditingChanged: { editing in
