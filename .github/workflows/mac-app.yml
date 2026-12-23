@@ -6,6 +6,7 @@ on:
       - 'macos/app/**'
       - 'crates/play198x-core/**'
       - 'rust-toolchain.toml'
+      - 'LICENSE'
       - '.github/workflows/mac-app.yml'
   workflow_dispatch:
 
@@ -48,5 +49,5 @@ jobs:
               (.threads[] | select(.triggered) | .frames[:40][]
                 | "\($images[.imageIndex].name // "?")  \(.symbol // "?")  \(.sourceFile // ""):\(.sourceLine // "")")'
           done
-      - name: Build
-        run: macos/app/build.sh
+      - name: Build and package
+        run: macos/app/package.sh "$RUNNER_TEMP/app"

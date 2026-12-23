@@ -7,3 +7,4 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 0.5em 1em 0.5em 0; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
 th { white-space: nowrap; }
 .icon { width: 80px; height: 80px; }
+pre { white-space: pre-wrap; font-size: 0.8em; }

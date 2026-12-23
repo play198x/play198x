@@ -1,0 +1,116 @@
+name: Mac release
+
+# Builds the Mac app, signs it, has Apple notarise it and packages it as a disk
+# image. Only ever started by hand. With no version it publishes nothing and
+# leaves the image as an artifact, to try first.
+#
+# It needs the organisation's Apple secrets: see macos/app/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, such as 0.1.0. Empty publishes nothing.
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
+jobs:
+  app:
+    name: Build, sign and notarise
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        if: inputs.version != ''
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not a version like 0.1.0"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main ]] || { echo "::error::Publish from main"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          rustup show
+          brew install xcodegen
+      # The certificate goes into a keychain made for this job. The search list
+      # keeps the login keychain, which holds Apple's own certificates.
+      - name: Import the signing certificate
+        env:
+          CODESIGN_CERTIFICATE: ${{ secrets.CODESIGN_CERTIFICATE }}
+          CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.CODESIGN_CERTIFICATE_PASSWORD }}
+          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+          NOTARYTOOL_KEY: ${{ secrets.NOTARYTOOL_KEY }}
+          NOTARYTOOL_KEY_ID: ${{ secrets.NOTARYTOOL_KEY_ID }}
+          NOTARYTOOL_ISSUER: ${{ secrets.NOTARYTOOL_ISSUER }}
+        run: |
+          for name in CODESIGN_CERTIFICATE CODESIGN_CERTIFICATE_PASSWORD CODESIGN_IDENTITY \
+            NOTARYTOOL_KEY NOTARYTOOL_KEY_ID NOTARYTOOL_ISSUER; do
+            [ -n "${!name}" ] || { echo "::error::$name is not set. See macos/app/README.md."; exit 1; }
+          done
+          umask 077
+          keychain="$RUNNER_TEMP/mac-release.keychain-db"
+          password=$(uuidgen)
+          printf '%s' "$CODESIGN_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -t 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$CODESIGN_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          # Two certificates can share a name, and the older may be about to expire.
+          security find-certificate -c "$CODESIGN_IDENTITY" -p "$keychain" | openssl x509 -noout -enddate -checkend 2592000 ||
+            { echo "::error::The signing certificate expires within 30 days."; exit 1; }
+          printf '%s\n' "$NOTARYTOOL_KEY" > "$RUNNER_TEMP/notary.p8"
+      - name: Build, sign and notarise
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+          NOTARYTOOL_KEY_ID: ${{ secrets.NOTARYTOOL_KEY_ID }}
+          NOTARYTOOL_ISSUER: ${{ secrets.NOTARYTOOL_ISSUER }}
+        run: |
+          export NOTARYTOOL_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          macos/app/package.sh "$RUNNER_TEMP/app"
+      - name: Remove the certificate and key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
+          security delete-keychain "$RUNNER_TEMP/mac-release.keychain-db" || true
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-app
+          path: ${{ runner.temp }}/app/
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: app
+    if: inputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-app
+          path: app
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mac-v${{ inputs.version }}
+        run: |
+          (cd app && sha256sum --check Play198x.dmg.sha256)
+          gh release create "$TAG" app/Play198x.dmg app/Play198x.dmg.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Play198x for Mac ${TAG#mac-v}" \
+            --notes "For Apple silicon Macs with macOS 15 or later. Open the disk image and drag Play198x to Applications."

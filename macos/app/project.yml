@@ -5,6 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "0.1.0"
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     SWIFT_OBJC_BRIDGING_HEADER: bridge/include/play198x.h
@@ -17,6 +19,9 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
+      # The About window shows this.
+      - path: Credits.html
+        buildPhase: resources
       # Made by build.sh from Help, with its search index.
       - path: .build/Play198x.help
         type: folder
@@ -30,7 +35,8 @@ targets:
     info:
       path: .build/App-Info.plist
       properties:
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.music
         CFBundleHelpBookFolder: Play198x.help
         CFBundleHelpBookName: org.play198x.Play198x.help
