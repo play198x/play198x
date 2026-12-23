@@ -32,6 +32,7 @@ mod effects;
 
 use format198x_commodore_amiga_mod::{Module, Note, ROWS_PER_PATTERN};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// PAL Paula's clock, in Hz. `rate = clock / (2 * period)`.
@@ -141,6 +142,24 @@ pub struct Timing {
     /// first reached — the point playback comes back to. `None` when the song
     /// does not loop.
     pub loop_start: Option<Duration>,
+}
+
+impl Timing {
+    /// Where in the song `elapsed` time spent playing has got to, going back
+    /// to the loop's start, or the song's, each time it reaches the end.
+    #[must_use]
+    pub fn within(&self, elapsed: Duration) -> Duration {
+        let start = self.loop_start.unwrap_or(Duration::ZERO);
+        let lap = self.duration.saturating_sub(start).as_nanos();
+        // Playback counts whole frames, so the last moment of a song that
+        // stops can run a hair over.
+        let over = elapsed.saturating_sub(self.duration);
+        if elapsed <= self.duration || over < Duration::from_millis(1) || lap == 0 {
+            return elapsed.min(self.duration);
+        }
+        let into = u64::try_from(over.as_nanos() % lap).unwrap_or(0);
+        start + Duration::from_nanos(into)
+    }
 }
 
 /// One of the four voices.
@@ -318,6 +337,140 @@ impl Voice {
         }
         out
     }
+
+    /// Move on by `frames` without producing them.
+    ///
+    /// The same wrap as [`Self::next_sample`], taken in one step. Adding
+    /// `step` once a frame rounds differently in the last few bits, so a voice
+    /// can land a sample byte early or late at an exact boundary.
+    fn skip(&mut self, frames: f64) {
+        if !self.active {
+            return;
+        }
+        self.position += self.step * frames;
+        if self.position >= self.end as f64 {
+            if self.loop_len == 0 {
+                self.active = false;
+            } else {
+                let overshoot = self.position - self.end as f64;
+                self.position = self.loop_start as f64 + overshoot % self.loop_len as f64;
+                self.end = self.loop_start + self.loop_len;
+            }
+        }
+    }
+}
+
+/// What one channel is sounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Channel {
+    /// Index into [`Module::samples`].
+    pub sample: usize,
+    /// The note that was struck, `0..36` from C-1 to B-3. A slide moves the
+    /// pitch away from it without changing this.
+    pub note: usize,
+    /// Volume, `0..=64`.
+    pub volume: u8,
+}
+
+/// A moment in the song, with everything needed to play on from it.
+///
+/// Made by [`Seeker::at`] and taken up by [`Engine::jump`].
+#[derive(Debug, Clone, Copy)]
+pub struct Checkpoint {
+    position: ModulePosition,
+    state: State,
+}
+
+impl Checkpoint {
+    /// Where in the song this is.
+    #[must_use]
+    pub fn position(&self) -> ModulePosition {
+        self.position
+    }
+
+    /// Frames from the start of the song.
+    #[must_use]
+    pub fn elapsed_frames(&self) -> u64 {
+        self.state.elapsed_frames
+    }
+
+    /// What each channel is sounding, `None` when it is quiet.
+    #[must_use]
+    pub fn channels(&self) -> [Option<Channel>; CHANNELS] {
+        self.state.channels()
+    }
+}
+
+/// Finds places in a song without disturbing the engine playing it.
+///
+/// Separate from [`Engine`] so an interface can do the walk on its own thread
+/// and hand the audio thread nothing but a [`Checkpoint`] to copy.
+#[derive(Debug, Clone)]
+pub struct Seeker {
+    module: Arc<Module>,
+    sample_rate: f64,
+}
+
+impl Seeker {
+    /// The module being played.
+    #[must_use]
+    pub fn module(&self) -> &Module {
+        &self.module
+    }
+
+    /// The song as it stands `frames` after the start.
+    ///
+    /// Plays the song through silently, so speed, tempo, volumes, slides and
+    /// notes still ringing are what they would be had it played to here. Past
+    /// the end it carries on round, as playback does. The walk stops where the
+    /// duration walk would, so a hostile file cannot hold it for ever.
+    #[must_use]
+    pub fn at(&self, frames: u64) -> Checkpoint {
+        let mut state = State::new();
+        let mut seq = Seq {
+            module: &self.module,
+            sample_rate: self.sample_rate,
+            state: &mut state,
+        };
+        for _ in 0..WALK_TICK_CAP {
+            let left = frames - seq.state.elapsed_frames;
+            if left == 0 || seq.state.stopped {
+                break;
+            }
+            if seq.state.frames_to_next_tick <= 0.0 {
+                seq.advance_tick();
+                seq.state.frames_to_next_tick += seq.frames_per_tick();
+                if seq.state.stopped {
+                    break;
+                }
+            }
+            // `render` plays whole frames until the count is used up, and at
+            // least one a tick.
+            let run = (seq.state.frames_to_next_tick.ceil() as u64)
+                .max(1)
+                .min(left);
+            for voice in &mut seq.state.voices {
+                voice.skip(run as f64);
+            }
+            seq.state.frames_to_next_tick -= run as f64;
+            seq.state.elapsed_frames += run;
+        }
+        Checkpoint {
+            position: state.position(&self.module),
+            state,
+        }
+    }
+}
+
+/// The note a pattern cell's period names, `0..36` from C-1 to B-3, or `None`
+/// for an empty cell.
+///
+/// The one ProTracker plays it as: the first in its table the period is not
+/// below.
+#[must_use]
+pub fn note(period: u16) -> Option<usize> {
+    (period != 0).then(|| effects::nearest_note(&effects::PERIOD_TABLE[0], period))
 }
 
 /// A pull-based frame source for one module.
@@ -330,7 +483,7 @@ impl Voice {
 /// because this crate sits behind an FFI boundary where unwinding is undefined
 /// behaviour.
 pub struct Engine {
-    module: Module,
+    module: Arc<Module>,
     /// Output frames per second. Clamped away from zero at construction so the
     /// tick arithmetic can never divide by it.
     sample_rate: f64,
@@ -338,6 +491,8 @@ pub struct Engine {
     /// here rather than in [`State`] — a duration walk has no opinion about
     /// whether somebody has pressed pause.
     playing: bool,
+    /// Channels left out of the mix. The listener's business too.
+    muted: [bool; CHANNELS],
     state: State,
 }
 
@@ -351,6 +506,9 @@ pub struct Engine {
 #[derive(Debug, Clone, Copy)]
 struct State {
     voices: [Voice; CHANNELS],
+
+    /// Frames played since the start of the song.
+    elapsed_frames: u64,
 
     /// Ticks per row. A field rather than a constant because `Fxy` sets it.
     speed: u8,
@@ -406,6 +564,7 @@ impl State {
     const fn new() -> Self {
         Self {
             voices: [Voice::silent(); CHANNELS],
+            elapsed_frames: 0,
             speed: DEFAULT_SPEED,
             tempo: DEFAULT_TEMPO,
             frames_to_next_tick: 0.0,
@@ -422,6 +581,26 @@ impl State {
             stopped: false,
         }
     }
+
+    fn position(&self, module: &Module) -> ModulePosition {
+        ModulePosition {
+            order: self.order,
+            pattern: pattern_at(module, self.order),
+            row: self.row,
+            tick: self.tick,
+        }
+    }
+
+    fn channels(&self) -> [Option<Channel>; CHANNELS] {
+        self.voices.map(|voice| {
+            let sample = voice.sample.filter(|_| voice.active && voice.volume > 0)?;
+            Some(Channel {
+                sample,
+                note: voice.note_index,
+                volume: voice.volume,
+            })
+        })
+    }
 }
 
 impl Engine {
@@ -432,9 +611,10 @@ impl Engine {
     #[must_use]
     pub fn new(module: Module, sample_rate: u32) -> Self {
         Self {
-            module,
+            module: Arc::new(module),
             sample_rate: f64::from(sample_rate.max(1)),
             playing: true,
+            muted: [false; CHANNELS],
             state: State::new(),
         }
     }
@@ -446,7 +626,18 @@ impl Engine {
     /// counts, because an engine that allocates on the audio thread glitches
     /// on somebody else's machine and never on yours.
     pub fn render(&mut self, out: &mut [f32]) -> usize {
+        self.render_with(out, |_| {})
+    }
+
+    /// [`Engine::render`], also handing `tap` each frame's four channels
+    /// before they are mixed.
+    ///
+    /// Each is `-1.0..=1.0` with its volume applied. A muted channel is still
+    /// handed over, so a display can go on showing it. `tap` runs once for
+    /// every frame, silent ones included, on the caller's audio thread.
+    pub fn render_with(&mut self, out: &mut [f32], mut tap: impl FnMut([f32; CHANNELS])) -> usize {
         let playing = self.playing;
+        let muted = self.muted;
         // Borrowed once, outside the loop: `module` shared and `state` mutable
         // are disjoint fields, which the borrow checker only sees through a
         // struct literal built here rather than through a method call.
@@ -464,10 +655,13 @@ impl Engine {
                     seq.advance_tick();
                     seq.state.frames_to_next_tick += seq.frames_per_tick();
                 }
-                let mixed = seq.mix_frame();
+                let voices = seq.next_frame();
                 seq.state.frames_to_next_tick -= 1.0;
-                mixed
+                seq.state.elapsed_frames += 1;
+                tap(voices);
+                mix(voices, muted)
             } else {
+                tap([0.0; CHANNELS]);
                 (0.0, 0.0)
             };
             frame[0] = left;
@@ -480,12 +674,45 @@ impl Engine {
     /// Where playback has got to.
     #[must_use]
     pub fn position(&self) -> ModulePosition {
-        ModulePosition {
-            order: self.state.order,
-            pattern: pattern_at(&self.module, self.state.order),
-            row: self.state.row,
-            tick: self.state.tick,
+        self.state.position(&self.module)
+    }
+
+    /// Frames played since the start of the song, counting on past its end.
+    /// [`Timing::within`] brings that back inside the song. It restarts from
+    /// zero after [`Engine::seek_order`], which knows no times.
+    #[must_use]
+    pub fn elapsed_frames(&self) -> u64 {
+        self.state.elapsed_frames
+    }
+
+    /// What each channel is sounding, `None` when it is quiet.
+    #[must_use]
+    pub fn channels(&self) -> [Option<Channel>; CHANNELS] {
+        self.state.channels()
+    }
+
+    /// Leave a channel out of the mix, or bring it back. It plays on silently
+    /// meanwhile, so it comes back in time.
+    pub fn set_muted(&mut self, channel: usize, muted: bool) {
+        if let Some(slot) = self.muted.get_mut(channel) {
+            *slot = muted;
         }
+    }
+
+    /// Something that can find places in this song from another thread.
+    #[must_use]
+    pub fn seeker(&self) -> Seeker {
+        Seeker {
+            module: Arc::clone(&self.module),
+            sample_rate: self.sample_rate,
+        }
+    }
+
+    /// Carry on from a [`Checkpoint`] this engine's [`Seeker`] made. Copies a
+    /// few hundred bytes and allocates nothing. Muting and pausing stay as
+    /// they are.
+    pub fn jump(&mut self, checkpoint: &Checkpoint) {
+        self.state = checkpoint.state;
     }
 
     /// Start or pause. A paused engine renders exact zeroes and holds both its
@@ -802,24 +1029,31 @@ impl Seq<'_> {
         }
     }
 
-    /// One frame of the mix, panned.
-    fn mix_frame(&mut self) -> (f32, f32) {
-        let mut left = 0.0;
-        let mut right = 0.0;
-        for (index, voice) in self.state.voices.iter_mut().enumerate() {
-            let value = match voice.sample {
-                Some(slot) => match self.module.samples.get(slot) {
-                    Some(sample) => voice.next_sample(&sample.data),
-                    None => 0.0,
-                },
-                None => 0.0,
-            };
-            let (pan_left, pan_right) = PANNING[index];
-            left += value * pan_left;
-            right += value * pan_right;
+    /// One frame of each channel, before panning.
+    fn next_frame(&mut self) -> [f32; CHANNELS] {
+        let mut frame = [0.0; CHANNELS];
+        for (value, voice) in frame.iter_mut().zip(&mut self.state.voices) {
+            if let Some(sample) = voice.sample.and_then(|slot| self.module.samples.get(slot)) {
+                *value = voice.next_sample(&sample.data);
+            }
         }
-        (left * VOICE_GAIN, right * VOICE_GAIN)
+        frame
     }
+}
+
+/// One frame of the mix, panned, leaving out the muted channels.
+fn mix(voices: [f32; CHANNELS], muted: [bool; CHANNELS]) -> (f32, f32) {
+    let mut left = 0.0;
+    let mut right = 0.0;
+    for (index, value) in voices.into_iter().enumerate() {
+        if muted[index] {
+            continue;
+        }
+        let (pan_left, pan_right) = PANNING[index];
+        left += value * pan_left;
+        right += value * pan_right;
+    }
+    (left * VOICE_GAIN, right * VOICE_GAIN)
 }
 
 /// The pattern an order names, or 0 when there is no such order — a
