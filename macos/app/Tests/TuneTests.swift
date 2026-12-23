@@ -1,0 +1,159 @@
+import AVFAudio
+import CoreAudio
+import XCTest
+
+final class TuneTests: XCTestCase {
+    /// A one-pattern module: a square wave on channel 1, a note every 16 rows.
+    static func module(title: String = "bridge test") -> Data {
+        var data = Data(title.utf8.prefix(20))
+        data.append(Data(count: 20 - data.count))
+        for slot in 0..<31 {
+            var sample = Data("sample \(slot + 1)".utf8)
+            sample.append(Data(count: 22 - sample.count))
+            // Length, finetune, volume, loop start and loop length, in words.
+            sample.append(contentsOf: slot == 0 ? [0, 16, 0, 64, 0, 0, 0, 16] : [0, 0, 0, 0, 0, 0, 0, 1])
+            data.append(sample)
+        }
+        data.append(contentsOf: [1, 127])
+        data.append(Data(count: 128))
+        data.append(Data("M.K.".utf8))
+        for row in 0..<64 {
+            data.append(contentsOf: row % 16 == 0 ? [0x01, 0xAC, 0x10, 0] : [0, 0, 0, 0])
+            data.append(Data(count: 12))
+        }
+        data.append(Data((0..<32).map { $0 < 16 ? 100 : 156 }))
+        return data
+    }
+
+    func testReportsWhatTheCoreRead() throws {
+        let tune = try Tune(data: Self.module(), name: "test.mod")
+        XCTAssertEqual(tune.title, "bridge test")
+        XCTAssertEqual(tune.formatTag, "M.K.")
+        XCTAssertEqual(tune.info.channels, 4)
+        XCTAssertEqual(tune.info.orders, 1)
+        XCTAssertEqual(tune.sampleNames.count, 31)
+        XCTAssertEqual(tune.sampleNames.last, "sample 31")
+        XCTAssertEqual(tune.info.duration_ms, 7_680)
+    }
+
+    func testRefusesOtherFilesWithAReadableMessage() {
+        for (data, expected) in [
+            (Data(), "doesn't recognise"), (Data("hello".utf8), "doesn't recognise"),
+            (Data(count: 6_912), "plays only MODs"),
+        ] {
+            XCTAssertThrowsError(try Tune(data: data, name: "x")) { error in
+                XCTAssertTrue(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
+            }
+        }
+    }
+
+    func testOpensPausedAndSilent() throws {
+        let tune = try Tune(data: Self.module(), name: "test.mod")
+        XCTAssertEqual(Set(Self.render(tune, frames: 4_800)), [0])
+        XCTAssertEqual(tune.position.row, 0)
+    }
+
+    /// The Mac's audio graph must hand on exactly what the core rendered.
+    @MainActor func testAudioGraphMatchesTheCore() throws {
+        let frames = 48_000
+        let direct = try Tune(data: Self.module(), name: "test.mod")
+        direct.setPlaying(true)
+        let expected = Self.render(direct, frames: frames)
+        XCTAssertGreaterThan(expected.max() ?? 0, 0.01)
+
+        let tune = try Tune(data: Self.module(), name: "test.mod")
+        let audio = TuneAudio(tune: tune)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        try audio.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
+        try audio.play()
+        var actual: [Float] = []
+        let buffer = AVAudioPCMBuffer(pcmFormat: audio.engine.manualRenderingFormat, frameCapacity: 512)!
+        while actual.count < frames * 2 {
+            XCTAssertEqual(try audio.engine.renderOffline(512, to: buffer), .success)
+            let channels = buffer.floatChannelData!
+            for frame in 0..<Int(buffer.frameLength) {
+                actual.append(channels[0][frame])
+                actual.append(channels[1][frame])
+            }
+        }
+        let worst = zip(expected, actual).map { abs($0 - $1) }.max() ?? 1
+        XCTAssertLessThan(worst, 1e-6)
+    }
+
+    @MainActor func testStartingOneTunePausesTheOther() throws {
+        let players = try (0..<2).map { _ in
+            TunePlayer(tune: try Tune(data: Self.module(), name: "test.mod"))
+        }
+        try XCTSkipIf(Self.outputDevice() == nil, "this Mac has no sound output")
+        players[0].play()
+        players[1].play()
+        XCTAssertFalse(players[0].isPlaying)
+        XCTAssertTrue(players[1].isPlaying)
+        players[1].pause()
+    }
+
+    /// Plays a real module, muted, on the real output, and times each render on
+    /// the audio thread's terms. Run with TEST_RUNNER_PLAY198X_MOD=/path/to/a.mod.
+    @MainActor func testRealModuleRendersInTime() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PLAY198X_MOD"] else {
+            throw XCTSkip("PLAY198X_MOD is not set")
+        }
+        let url = URL(fileURLWithPath: path)
+        let data = try Data(contentsOf: url)
+
+        // The whole song, in buffers as small as the Mac is likely to ask for.
+        let timed = try Tune(data: data, name: url.lastPathComponent)
+        timed.setPlaying(true)
+        let frames = 128
+        var out = [Float](repeating: 0, count: frames * 2)
+        var slowest = Duration.zero
+        for _ in 0..<(Int(timed.info.duration_ms) * 48 / frames) {
+            slowest = max(slowest, ContinuousClock().measure {
+                out.withUnsafeMutableBufferPointer { timed.render(into: $0.baseAddress!, frames: frames) }
+            })
+        }
+        let deadline = Duration.seconds(Double(frames) / 48_000)
+        print("RESULT slowest \(slowest) of \(deadline)")
+        XCTAssertLessThan(slowest, deadline)
+
+        // Overloads are the device's, so another app can cause one. Report
+        // them with a silent spell for comparison, and don't fail on them.
+        let device = try XCTUnwrap(Self.outputDevice())
+        let clock = ContinuousClock()
+        let start = clock.now
+        nonisolated(unsafe) var overloads: [Duration] = []
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDeviceProcessorOverload, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        let listener: AudioObjectPropertyListenerBlock = { _, _ in overloads.append(clock.now - start) }
+        XCTAssertEqual(AudioObjectAddPropertyListenerBlock(device, &address, .main, listener), noErr)
+        defer { AudioObjectRemovePropertyListenerBlock(device, &address, .main, listener) }
+        let tune = try Tune(data: data, name: url.lastPathComponent)
+        let audio = TuneAudio(tune: tune)
+        audio.engine.mainMixerNode.outputVolume = 0
+        try audio.play()
+        try await Task.sleep(for: .seconds(20))
+        audio.pause()
+        let position = tune.position
+        try await Task.sleep(for: .seconds(5))
+        print("RESULT overloads at \(overloads), playing from 0 to 20 s")
+        XCTAssertGreaterThan(Int(position.order) * 64 + Int(position.row), 0)
+    }
+
+    private static func render(_ tune: Tune, frames: Int) -> [Float] {
+        var out = [Float](repeating: 1, count: frames * 2)
+        out.withUnsafeMutableBufferPointer { tune.render(into: $0.baseAddress!, frames: frames) }
+        return out
+    }
+
+    private static func outputDevice() -> AudioDeviceID? {
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+        return status == noErr && device != 0 ? device : nil
+    }
+}

@@ -32,10 +32,11 @@ require continuously scheduled C64 interrupt hardware, not another callable
 media routine. The [self-driven SID decision](decisions/self-driven-sid-belongs-to-a-c64-emulator.md)
 records the corpus and reference-player evidence.
 
-There is no desktop shell yet. It comes after the web one and is deliberately
-thin, the same way: anything a shell can do is an operation the core exposes,
-which is what makes a scriptable surface a later addition rather than a
-retrofit.
+A native Mac app has begun in [`macos/app`](macos/app/README.md). It plays
+ProTracker modules so far. Linux and Windows get their own native apps once the
+Mac one has settled; the
+[decision record](decisions/native-apps-per-platform.md) explains why. Each is
+deliberately thin: anything an app can do is an operation the core exposes.
 
 Design lives in [`play198x/docs`](https://github.com/play198x/docs): the
 [core design](https://github.com/play198x/docs/blob/main/specs/2026-08-25-data-driven-core-design.md)

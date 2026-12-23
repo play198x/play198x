@@ -1,0 +1,50 @@
+name: Play198x
+options:
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    SWIFT_OBJC_BRIDGING_HEADER: bridge/include/play198x.h
+    LIBRARY_SEARCH_PATHS: "$(SRCROOT)/.build/rust/release"
+    OTHER_LDFLAGS: ["$(inherited)", "-lplay198x_mac"]
+targets:
+  Play198x:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.play198x.Play198x
+        CODE_SIGN_ENTITLEMENTS: App.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: .build/App-Info.plist
+      properties:
+        CFBundleShortVersionString: "0.1.0"
+        LSApplicationCategoryType: public.app-category.music
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Retro media file
+            CFBundleTypeRole: Viewer
+            # Never the default app for a file: only offered in Open With.
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data]
+  Play198xTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes: [Play198xApp.swift]
+      - Tests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Play198x:
+    build:
+      targets:
+        Play198x: all
+    test:
+      targets: [Play198xTests]

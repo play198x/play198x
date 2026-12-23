@@ -1,0 +1,33 @@
+name: Mac app
+
+on:
+  pull_request:
+    paths:
+      - 'macos/app/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/mac-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Build and test
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        run: |
+          rustup show
+          brew install xcodegen
+      - name: Check the bridge
+        run: |
+          cargo fmt --check --manifest-path macos/app/bridge/Cargo.toml
+          cargo clippy --locked --manifest-path macos/app/bridge/Cargo.toml --all-targets -- -D warnings
+      - name: Test
+        run: macos/app/build.sh test
+      - name: Build
+        run: macos/app/build.sh
