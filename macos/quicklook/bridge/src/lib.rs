@@ -157,6 +157,15 @@ mod tests {
     }
 
     #[test]
+    fn an_82_cylinder_image_is_previewed() {
+        let mut volume = Volume::new("Magazine", FileSystem::Ofs);
+        volume.add_file("readme", b"abc").unwrap();
+        let mut image = volume.build().unwrap();
+        image.resize(923_648, 0);
+        assert!(render(&image).contains("readme <small>3 bytes</small>"));
+    }
+
+    #[test]
     fn malformed_and_oversize_images_have_a_readable_failure() {
         assert!(render(b"not an ADF").contains("Preview unavailable"));
         assert!(render(&vec![0; MAX_INPUT + 1]).contains("exceeds"));
