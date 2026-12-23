@@ -101,8 +101,15 @@ final class PictureTests: XCTestCase {
             content: PictureCanvas(picture: picture)
                 .frame(width: CGFloat(width), height: CGFloat(height))
                 .environment(\.displayScale, 1))
-        renderer.scale = 1
-        let shown = try XCTUnwrap(renderer.cgImage)
+        // Drawn into memory. `cgImage` uses the graphics chip, and macOS crashes
+        // when a virtual Mac hasn't got one.
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        renderer.render { _, draw in draw(context) }
+        let shown = try XCTUnwrap(context.makeImage())
         XCTAssertEqual([shown.width, shown.height], [width, height])
         let actual = try Self.bytes(shown)
         let expected = try Self.bytes(picture.image)
