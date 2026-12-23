@@ -127,6 +127,21 @@ fn a_disk_lists_its_files_by_full_path_and_reads_each_one_back() {
 }
 
 #[test]
+fn an_82_cylinder_disk_opens_like_any_other() {
+    // Many magazine disks were imaged with two cylinders AmigaDOS never uses.
+    let mut img = format198x_commodore_amiga_adf::master(b"payload", "demo", "Music").unwrap();
+    img.resize(923_648, 0xA7);
+    let path = write_temp("magazine.adf", &img);
+    for c in [
+        Container::open(&path).unwrap(),
+        Container::from_bytes(img, "magazine.adf").unwrap(),
+    ] {
+        assert_eq!(c.entries().unwrap().len(), 2);
+        assert_eq!(c.read("demo").unwrap(), b"payload");
+    }
+}
+
+#[test]
 fn a_directory_on_a_disk_is_neither_listed_nor_readable() {
     let img = format198x_commodore_amiga_adf::master(b"payload", "demo", "Music").unwrap();
     let file = write_temp("dirs.adf", &img);

@@ -50,6 +50,10 @@ const SIGNATURE_LEN: usize = 4;
 /// its first four bytes.
 const ADF_DD_LEN: u64 = 901_120;
 
+/// A double-density image that goes on to 82 cylinders, as many magazine disks
+/// were imaged. AmigaDOS uses the first 80, so its files read the same way.
+const ADF_DD_82_LEN: u64 = 923_648;
+
 /// A high-density Amiga floppy image: twice the double-density size.
 const ADF_HD_LEN: u64 = 1_802_240;
 
@@ -515,7 +519,7 @@ fn sniff(signature: &[u8], len: u64) -> Sniffed {
         Sniffed::Zip
     } else if len == ADF_HD_LEN {
         Sniffed::AdfHd
-    } else if len == ADF_DD_LEN {
+    } else if len == ADF_DD_LEN || len == ADF_DD_82_LEN {
         Sniffed::Adf
     } else {
         Sniffed::Plain
