@@ -54,6 +54,8 @@ typedef struct {
     bool playing;
     /// False when the file leaves its speed to whoever plays it.
     bool speed_set;
+    /// Frames a second, or 0 when the file times each frame.
+    uint32_t rate;
 } P198AnimationState;
 
 typedef struct {

@@ -1161,10 +1161,9 @@ impl Animation {
         self.inner.info().frames
     }
 
-    /// Whether the file sets its own speed. False when every frame's timing
-    /// is 0: it then plays at one frame per 1/60 s unless
-    /// [`Self::set_forced_jiffies`] says otherwise, and a shell should offer
-    /// a speed control.
+    /// Whether the file sets its own speed. If not, it plays at 15 frames a
+    /// second unless [`Self::set_forced_jiffies`] says otherwise, and a shell
+    /// should offer a speed control.
     #[wasm_bindgen(getter, js_name = speedSet)]
     #[must_use]
     pub fn speed_set(&self) -> bool {

@@ -170,7 +170,7 @@ fn impossible_times_count_as_no_time() {
 fn a_forced_speed_replaces_the_files_own() {
     let mut a = Animation::new(small(0)).unwrap();
     assert!(!a.speed_set());
-    assert_eq!(a.frame_jiffies(), 1);
+    assert_eq!(a.frame_jiffies(), 4);
     a.set_forced_jiffies(Some(3));
     assert_eq!(a.forced_jiffies(), Some(3));
     assert_eq!(a.frame_jiffies(), 3);

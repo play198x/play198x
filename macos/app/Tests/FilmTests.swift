@@ -42,6 +42,7 @@ final class FilmTests: XCTestCase {
         let player = try Self.open(jiffies: 6)
         XCTAssertEqual(player.frames, 3)
         XCTAssertTrue(player.setsSpeed)
+        XCTAssertEqual(player.rate, 0)
         XCTAssertFalse(player.isPlaying)
         XCTAssertEqual(try Self.rows(player.picture), [false, false])
         let start = Date(timeIntervalSinceReferenceDate: 0)
@@ -68,6 +69,7 @@ final class FilmTests: XCTestCase {
     @MainActor func testStepsJumpsAndTakesASpeed() throws {
         let player = try Self.open(jiffies: 0)
         XCTAssertFalse(player.setsSpeed)
+        XCTAssertEqual(player.rate, 15)
         player.show(2)
         XCTAssertEqual(try Self.rows(player.picture), [true, true])
         player.step(-1)
