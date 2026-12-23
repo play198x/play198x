@@ -2,7 +2,7 @@
 
 pub mod format;
 
-use crate::host::c64::C64Host;
+use crate::host::c64::{C64Host, SidChannel};
 use crate::player::pump::FrameSource;
 use format::{Clock, Kind, SidError, SidFile, Speed};
 
@@ -14,6 +14,9 @@ const NTSC_CLOCK: u64 = 1_022_727;
 const SENTINEL: u16 = 0x02ff;
 const INIT_BUDGET: u32 = 4 * 20_000;
 const PLAY_BUDGET: u32 = 20_000;
+/// Samples the chip may hold before they are taken from it, well inside the
+/// 1/50 s it makes room for.
+const DRAIN_AT: usize = 64;
 
 /// The most samples one frame can hold: the longest timer, or a play routine
 /// that uses its whole budget.
@@ -31,6 +34,10 @@ pub struct SidPlayer {
     screen_cycles: Option<u32>,
     sample_rate: u32,
     samples: Vec<f32>,
+    /// Each voice's own samples for the last frame.
+    voices: [Vec<f32>; 3],
+    /// Where the chip's samples land before joining those.
+    drained: [Vec<f32>; 4],
     frame_samples: usize,
     last_error: Option<SidError>,
 }
@@ -83,6 +90,8 @@ impl SidPlayer {
             screen_cycles,
             sample_rate,
             samples: Vec::with_capacity(longest_frame(clock, sample_rate)),
+            voices: std::array::from_fn(|_| Vec::with_capacity(longest_frame(clock, sample_rate))),
+            drained: std::array::from_fn(|_| Vec::with_capacity(DRAIN_AT * 2)),
             frame_samples: 0,
             last_error: None,
         };
@@ -92,7 +101,7 @@ impl SidPlayer {
             return Err(player.failure(SidError::InitDidNotReturn));
         }
         player.host.sid.drain_buffer_into(&mut player.samples);
-        player.samples.clear();
+        player.clear();
         Ok(player)
     }
 
@@ -112,6 +121,7 @@ impl SidPlayer {
         if let Some(error) = self.last_error.clone() {
             return Err(error);
         }
+        self.clear();
         let start = self.host.cpu.total_cycles;
         let address = self.file.play_address;
         if !self.call(address, PLAY_BUDGET) {
@@ -121,10 +131,33 @@ impl SidPlayer {
         while self.host.cpu.total_cycles.wrapping_sub(start) < cycles {
             self.host.sid.tick();
             self.host.cpu.total_cycles = self.host.cpu.total_cycles.wrapping_add(1);
+            self.drain(DRAIN_AT);
         }
-        self.host.sid.drain_buffer_into(&mut self.samples);
+        self.drain(0);
         self.frame_samples = self.samples.len();
         Ok(())
+    }
+
+    fn clear(&mut self) {
+        self.samples.clear();
+        for voice in &mut self.voices {
+            voice.clear();
+        }
+    }
+
+    /// Take the chip's samples once it has more than `limit`, so that its own
+    /// buffers never have to grow on the audio thread.
+    fn drain(&mut self, limit: usize) {
+        if self.host.sid.buffer_len() <= limit {
+            return;
+        }
+        let [mix, voices @ ..] = &mut self.drained;
+        self.host.sid.drain_channel_buffers_into(voices);
+        self.host.sid.drain_buffer_into(mix);
+        self.samples.extend_from_slice(mix);
+        for (voice, drained) in self.voices.iter_mut().zip(voices) {
+            voice.extend_from_slice(drained);
+        }
     }
 
     #[must_use]
@@ -155,6 +188,7 @@ impl SidPlayer {
         for _ in 0..budget {
             let rom_before = self.host.needed_rom;
             self.host.step();
+            self.drain(DRAIN_AT);
             if self.host.cpu.instruction_complete() && self.host.cpu.regs.pc == SENTINEL {
                 // The core has already presented the following opcode fetch.
                 // That is our host-only return sentinel, not tune activity.
@@ -199,5 +233,26 @@ impl FrameSource for SidPlayer {
     }
     fn song(&self) -> usize {
         self.song
+    }
+    fn longest_frame(&self) -> usize {
+        longest_frame(self.host.sid.cpu_frequency(), self.sample_rate)
+    }
+    fn voice_samples(&self, voice: usize) -> &[f32] {
+        self.voices.get(voice).map_or(&[], Vec::as_slice)
+    }
+    fn voice_pitch(&self, voice: usize) -> Option<f32> {
+        let sid = &self.host.sid;
+        let level = sid.envelopes.get(voice)?.level;
+        let voice = sid.voices.get(voice)?;
+        // Bits 4 to 6 choose a triangle, a sawtooth or a pulse. Noise, bit 7,
+        // has no pitch.
+        let sounds = level > 0 && voice.control & 0x70 != 0 && voice.frequency > 0;
+        sounds.then(|| f32::from(voice.frequency) * sid.cpu_frequency() as f32 / 16_777_216.0)
+    }
+    fn set_voice_muted(&mut self, voice: usize, muted: bool) {
+        let voices = [SidChannel::Voice1, SidChannel::Voice2, SidChannel::Voice3];
+        if let Some(&channel) = voices.get(voice) {
+            self.host.sid.set_audio_channel_enabled(channel, !muted);
+        }
     }
 }

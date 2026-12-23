@@ -157,3 +157,42 @@ fn the_position_is_the_song_and_the_frame() {
     drain(&mut pump, 128, 2);
     assert_eq!(pump.position(), Position::Frame { song: 0, frame: 2 });
 }
+
+#[test]
+fn a_song_fades_out_and_ends_where_it_is_told_to() {
+    /// Full scale for ever, on voice 1 alone.
+    struct Flat([f32; 100]);
+    impl FrameSource for Flat {
+        fn frame(&mut self) {}
+        fn render_frame(&mut self, out: &mut [f32]) -> usize {
+            out[..200].fill(1.0);
+            100
+        }
+        fn samples_per_frame(&self) -> usize {
+            100
+        }
+        fn voice_samples(&self, voice: usize) -> &[f32] {
+            if voice == 1 { &self.0 } else { &[] }
+        }
+    }
+    let mut pump = FramePump::new(Flat([1.0; 100]));
+    pump.end_after(150, 100);
+    let mut out = [f32::NAN; 640];
+    let mut heard = Vec::new();
+    for part in out.chunks_mut(128) {
+        assert_eq!(
+            pump.render_with(part, |voices| heard.push(voices)),
+            part.len() / 2
+        );
+    }
+    let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|it| it[0]).collect();
+    assert_eq!((left[0], left[149], left[150]), (1.0, 1.0, 1.0));
+    assert!((left[200] - 0.5).abs() < 1e-6);
+    assert!(left[249] > 0.0);
+    assert!(left[250..].iter().all(|&it| it == 0.0));
+    assert!(pump.is_finished());
+    assert_eq!(pump.elapsed_frames(), 250);
+    assert_eq!(heard.len(), 250);
+    assert!((heard[200][1] - 0.5).abs() < 1e-6);
+    assert_eq!(heard[200][0], 0.0);
+}

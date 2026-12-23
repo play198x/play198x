@@ -129,3 +129,52 @@ fn rsid_self_driven_and_missing_subtune_are_named() {
         Err(SidError::NoSuchSong)
     ));
 }
+
+#[test]
+fn each_voice_can_be_heard_named_and_muted_apart() {
+    // Voice 1: a sawtooth at $1D45, near 440 Hz. Voice 2: noise.
+    let mut code = vec![];
+    for (register, value) in [
+        (0x00, 0x45),
+        (0x01, 0x1d),
+        (0x05, 0x00),
+        (0x06, 0xf0),
+        (0x04, 0x21),
+        (0x08, 0x40),
+        (0x0d, 0xf0),
+        (0x0b, 0x81),
+        (0x18, 0x0f),
+    ] {
+        code.extend([0xa9, value, 0x8d, register, 0xd4]);
+    }
+    code.extend([0x60, 0x60]);
+    let play = u16::try_from(0x1000 + code.len() - 1).unwrap();
+    let bytes = psid(0x1000, play, 0x1000, &code);
+    let render = |muted: &[usize]| {
+        let mut pump = FramePump::new(SidPlayer::new(&bytes, 0, 48_000).unwrap());
+        for &voice in muted {
+            pump.set_voice_muted(voice, true);
+        }
+        let mut peaks = [0.0f32; 4];
+        // Settle first: the chip's own filters pass a click when it starts.
+        pump.render(&mut vec![0.0; 24_000 * 2]);
+        let mut out = vec![0.0; 9_600 * 2];
+        pump.render_with(&mut out, |voices| {
+            for (peak, voice) in peaks.iter_mut().zip(voices) {
+                *peak = peak.max(voice.abs());
+            }
+        });
+        let loudest = out.iter().fold(0.0f32, |loudest, it| loudest.max(it.abs()));
+        (pump, peaks, loudest)
+    };
+    let (pump, peaks, all) = render(&[]);
+    assert!(peaks[0] > 0.3 && peaks[1] > 0.3, "{peaks:?}");
+    // A silent 6581 voice still sits a little off zero.
+    assert!(peaks[2] < 0.01 && peaks[3] == 0.0, "{peaks:?}");
+    let pitch = |voice| pump.source().voice_pitch(voice);
+    assert!((pitch(0).unwrap() - 440.0).abs() < 0.5, "{:?}", pitch(0));
+    assert_eq!((pitch(1), pitch(2), pitch(3)), (None, None, None));
+
+    let (_, _, none) = render(&[0, 1]);
+    assert!(none < all / 20.0, "{none} of {all}");
+}

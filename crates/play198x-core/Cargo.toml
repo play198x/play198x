@@ -38,7 +38,7 @@ zip = { version = "9", default-features = false, features = [
 # consumer decoding a SCREEN$ should not acquire a Z80 and sound chip just to
 # render an image.
 emu198x-zilog-z80 = { version = "0.9", optional = true }
-emu198x-gi-ay-3-8910 = { version = "0.6", optional = true }
+emu198x-gi-ay-3-8910 = { version = "0.6.4", optional = true }
 emu198x-mos-6502 = { version = "0.6", optional = true }
 emu198x-mos-sid-6581 = { version = "0.11", optional = true }
 
