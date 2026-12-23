@@ -9,6 +9,7 @@ struct OpenError: LocalizedError {
 enum Media: Sendable {
     case tune(Tune)
     case picture(Picture)
+    case film(Film)
     case archive(Archive)
 
     init(data: Data, name: String) throws {
@@ -26,6 +27,7 @@ enum Media: Sendable {
         var error = [CChar](repeating: 0, count: 1_024)
         let file = error.withUnsafeMutableBufferPointer { open($0.baseAddress!, $0.count) }
         if let tune = file.tune { return .tune(Tune(handle: tune)) }
+        if let animation = file.animation { return .film(Film(handle: animation)) }
         if let archive = file.archive { return .archive(Archive(handle: archive)) }
         if let picture = file.picture {
             defer { p198_picture_free(picture) }

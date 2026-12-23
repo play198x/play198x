@@ -35,8 +35,9 @@ struct PictureCanvas: View {
     }
 }
 
-private struct PictureDetails: View {
+struct PictureDetails: View {
     let picture: Picture
+    var film: FilmPlayer?
 
     var body: some View {
         Form {
@@ -45,6 +46,10 @@ private struct PictureDetails: View {
                 LabeledContent("Size", value: "\(picture.image.width) × \(picture.image.height)")
                 if let shape { LabeledContent("Pixels", value: shape) }
                 LabeledContent("Palette", value: "\(picture.palette.count) colours")
+                if let film {
+                    LabeledContent("Frames", value: "\(film.frames)")
+                    LabeledContent("Speed", value: film.setsSpeed ? "Set by the file" : "Not set by the file")
+                }
             } header: {
                 Text("Details")
             } footer: {

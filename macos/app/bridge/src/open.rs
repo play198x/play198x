@@ -3,6 +3,7 @@
 
 use std::ffi::CStr;
 
+use play198x_core::anim::Animation;
 use play198x_core::container::{Container, Entry};
 use play198x_core::decode::Image;
 use play198x_core::engine::Engine;
@@ -21,6 +22,7 @@ pub enum Opened {
         /// The file has no signature, so this is a guess from its size.
         probable: bool,
     },
+    Animation(Box<Animation>),
     Archive(Archive),
 }
 
@@ -133,12 +135,15 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
                 engine: Box::new(Engine::new(module, sample_rate)),
             })
         }
+        Format::Anim => {
+            let animation = Animation::open(bytes.to_vec()).map_err(message)?;
+            Ok(Opened::Animation(Box::new(animation)))
+        }
         _ if opens(format) => Ok(Opened::Picture {
             image: decode::image(bytes, format).map_err(message)?,
             format: name(format),
             probable: confidence == Confidence::Probable,
         }),
-        Format::Anim => Err(not_yet("an Amiga animation")),
         Format::Ay => Err(not_yet("a ZX Spectrum .ay tune")),
         Format::Sid => Err(not_yet("a C64 SID tune")),
         _ => Err(not_yet("a file from a newer format")),
@@ -148,7 +153,12 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
 fn opens(format: Format) -> bool {
     matches!(
         format,
-        Format::ProTracker | Format::Scr | Format::Koala | Format::ArtStudio | Format::Ilbm
+        Format::ProTracker
+            | Format::Scr
+            | Format::Koala
+            | Format::ArtStudio
+            | Format::Ilbm
+            | Format::Anim
     )
 }
 

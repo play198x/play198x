@@ -6,10 +6,12 @@
 
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char};
+use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use play198x_core::anim::Animation;
 use play198x_core::decode::Image;
 use play198x_core::engine::{Engine, note};
 use play198x_core::metadata::ModuleMeta;
@@ -79,11 +81,20 @@ pub struct PictureInfo {
     palette: *const u8,
 }
 
+#[repr(C)]
+pub struct AnimationState {
+    frames: u32,
+    frame: u32,
+    playing: bool,
+    speed_set: bool,
+}
+
 /// At most one is set.
 #[repr(C)]
 pub struct File {
     tune: *mut Tune,
     picture: *mut Picture,
+    animation: *mut Animation,
     archive: *mut Archive,
 }
 
@@ -136,11 +147,13 @@ unsafe fn hand_over(
     let mut file = File {
         tune: std::ptr::null_mut(),
         picture: std::ptr::null_mut(),
+        animation: std::ptr::null_mut(),
         archive: std::ptr::null_mut(),
     };
     let opened = catch_unwind(AssertUnwindSafe(opened))
         .unwrap_or_else(|_| Err("Something went wrong while reading this file.".to_owned()));
     match opened {
+        Ok(Opened::Animation(animation)) => file.animation = Box::into_raw(animation),
         Ok(Opened::Archive(archive)) => file.archive = Box::into_raw(Box::new(archive)),
         Ok(Opened::Tune { meta, engine }) => {
             file.tune = Box::into_raw(Box::new(Tune {
@@ -459,4 +472,97 @@ pub unsafe extern "C" fn p198_tune_render(tune: *const Tune, out: *mut f32, fram
         tune.broken.store(true, Ordering::Relaxed);
     }
     out.fill(0.0);
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_frame(animation: *const Animation) -> PictureInfo {
+    // SAFETY: the caller passes a live animation.
+    let animation = unsafe { &*animation };
+    let info = animation.info();
+    PictureInfo {
+        format: c"Amiga animation".as_ptr(),
+        probable: false,
+        width: info.width,
+        height: info.height,
+        pixel_width: info.pixel_aspect.0,
+        pixel_height: info.pixel_aspect.1,
+        pixels: animation.rgba().as_ptr(),
+        colours: count(animation.palette().len()),
+        palette: animation.palette().as_flattened().as_ptr(),
+    }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_state(animation: *const Animation) -> AnimationState {
+    // SAFETY: the caller passes a live animation.
+    let animation = unsafe { &*animation };
+    AnimationState {
+        frames: count(animation.info().frames),
+        frame: count(animation.frame_index()),
+        playing: animation.is_playing(),
+        speed_set: animation.info().speed_set,
+    }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_play(
+    animation: *mut Animation,
+    playing: bool,
+    looping: bool,
+    jiffies: u32,
+) {
+    // SAFETY: the caller passes a live animation that nothing else is using.
+    let animation = unsafe { &mut *animation };
+    animation.set_playing(playing);
+    animation.set_looping(looping);
+    animation.set_forced_jiffies(NonZeroU32::new(jiffies));
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_tick(animation: *mut Animation, elapsed_ns: u64) -> bool {
+    // SAFETY: the caller passes a live animation that nothing else is using.
+    let animation = unsafe { &mut *animation };
+    step(animation, |it| it.tick(Duration::from_nanos(elapsed_ns)))
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_show(animation: *mut Animation, frame: u32) -> bool {
+    // SAFETY: the caller passes a live animation that nothing else is using.
+    let animation = unsafe { &mut *animation };
+    step(animation, |it| it.show(frame as usize).map(|()| true))
+}
+
+/// Moves an animation on. One that can't go on is paused, not lost: opening
+/// it checked every frame, so only a palette missing a colour gets here.
+fn step(
+    animation: &mut Animation,
+    go: impl FnOnce(&mut Animation) -> Result<bool, play198x_core::Error>,
+) -> bool {
+    match catch_unwind(AssertUnwindSafe(|| go(animation))) {
+        Ok(Ok(changed)) => changed,
+        _ => {
+            animation.set_playing(false);
+            false
+        }
+    }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_animation_free(animation: *mut Animation) {
+    if !animation.is_null() {
+        // SAFETY: the pointer came from `p198_open` and is freed once.
+        drop(unsafe { Box::from_raw(animation) });
+    }
 }

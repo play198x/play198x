@@ -5,9 +5,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// One open tune, picture or archive. Every function takes a live pointer from p198_open.
+/// One open tune, picture, animation or archive. Every function takes a live pointer from p198_open.
 typedef struct P198Tune P198Tune;
 typedef struct P198Picture P198Picture;
+/// Only one thread at a time may use an animation.
+typedef struct P198Animation P198Animation;
 /// A ZIP or disk image with several files in it.
 typedef struct P198Archive P198Archive;
 
@@ -15,6 +17,7 @@ typedef struct P198Archive P198Archive;
 typedef struct {
     P198Tune *_Nullable tune;
     P198Picture *_Nullable picture;
+    P198Animation *_Nullable animation;
     P198Archive *_Nullable archive;
 } P198File;
 
@@ -42,6 +45,16 @@ typedef struct {
     /// Red, green and blue bytes, `colours * 3`, until the picture is freed.
     const uint8_t *_Nonnull palette;
 } P198PictureInfo;
+
+typedef struct {
+    uint32_t frames;
+    /// The one on show, counting from 0.
+    uint32_t frame;
+    /// Goes false by itself after the last frame, unless looping.
+    bool playing;
+    /// False when the file leaves its speed to whoever plays it.
+    bool speed_set;
+} P198AnimationState;
 
 typedef struct {
     uint32_t channels;
@@ -105,6 +118,24 @@ void p198_archive_free(P198Archive *_Nullable archive);
 P198PictureInfo p198_picture_info(const P198Picture *_Nonnull picture);
 
 void p198_picture_free(P198Picture *_Nullable picture);
+
+/// The frame on show. Its pixels and palette last until the next tick, show or free.
+P198PictureInfo p198_animation_frame(const P198Animation *_Nonnull animation);
+
+P198AnimationState p198_animation_state(const P198Animation *_Nonnull animation);
+
+/// `jiffies` holds every frame for that many sixtieths of a second; 0 keeps
+/// the file's own timing.
+void p198_animation_play(P198Animation *_Nonnull animation, bool playing, bool looping,
+                         uint32_t jiffies);
+
+/// Lets time pass, and returns whether the frame changed.
+bool p198_animation_tick(P198Animation *_Nonnull animation, uint64_t elapsed_ns);
+
+/// Goes to a frame, and returns whether it could.
+bool p198_animation_show(P198Animation *_Nonnull animation, uint32_t frame);
+
+void p198_animation_free(P198Animation *_Nullable animation);
 
 /// Frees the tune. No other call may be running or follow.
 void p198_tune_free(P198Tune *_Nullable tune);
