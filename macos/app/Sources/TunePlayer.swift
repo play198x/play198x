@@ -1,7 +1,7 @@
 import AVFAudio
 import Observation
 
-/// The play and pause state behind one window.
+/// The play and pause state of one song.
 @MainActor @Observable
 final class TunePlayer {
     /// Only one tune sounds at a time, whichever window it is in.
@@ -10,6 +10,8 @@ final class TunePlayer {
     let tune: Tune
     private(set) var isPlaying = false
     private(set) var problem: String?
+    /// Set when the song reaches its end, which a module never does.
+    private(set) var hasEnded = false
     /// Channels left out, counting from zero.
     private(set) var muted: Set<Int> = []
     /// Changes when a seek moves a paused tune, which nothing else redraws.
@@ -72,9 +74,15 @@ final class TunePlayer {
         tune.setMuted(channels)
     }
 
-    /// Follows which samples are sounding, for the list of names.
-    func watchSamples() async {
+    /// Notices the song ending, and which samples are sounding, for the list
+    /// of names.
+    func watchSong() async {
         while !Task.isCancelled {
+            if isPlaying, tune.status != P198_STATUS_GOING {
+                pause()
+                hasEnded = tune.status == P198_STATUS_FINISHED
+                if !hasEnded { problem = "This song's own program went wrong, so it can't go on." }
+            }
             let samples = position.samples
             let now = Set([samples.0, samples.1, samples.2, samples.3].filter { $0 > 0 }.map { Int($0) - 1 })
             let shown = isPlaying ? now : []

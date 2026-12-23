@@ -1,10 +1,14 @@
 //! A tune shared between the interface and the audio thread.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use play198x_core::engine::{Channel, Checkpoint, Engine, ModulePosition, Seeker, Timing};
+use play198x_core::player::Player;
+use play198x_core::player::pump::{FramePump, FrameSource};
+
+use crate::song::{Song, Source};
 
 pub const CHANNELS: usize = 4;
 /// Frames of history, over a second at 48 kHz. Bluetooth speakers can be a
@@ -22,7 +26,7 @@ pub struct Moment {
     /// Frames since the start of the song.
     pub elapsed: u64,
     /// Each channel's sample and note, both counted from 1, or zeroes when it
-    /// is quiet.
+    /// is quiet. Chip tunes have no samples, and their notes are MIDI's.
     pub channels: [(u8, u8); CHANNELS],
 }
 
@@ -71,15 +75,85 @@ struct Seek {
     from: u64,
 }
 
+/// The nearest MIDI note, which counts semitones with A-4 at 69.
+fn midi_note(hertz: f32) -> u8 {
+    // A float cast saturates, so pitches outside the range stay at its ends.
+    (69.0 + 12.0 * (hertz / 440.0).log2()).round() as u8
+}
+
+/// What `Transport` asks of a player, whatever the format.
+trait Voices {
+    fn play(&mut self, playing: bool);
+    fn mute(&mut self, channel: usize, muted: bool);
+    /// Render, handing over each channel's own sample for each frame played.
+    fn voices(&mut self, out: &mut [f32], each: impl FnMut([f32; CHANNELS]));
+    fn now(&self) -> Moment;
+}
+
+impl Voices for Engine {
+    fn play(&mut self, playing: bool) {
+        self.set_playing(playing);
+    }
+
+    fn mute(&mut self, channel: usize, muted: bool) {
+        self.set_muted(channel, muted);
+    }
+
+    fn voices(&mut self, out: &mut [f32], each: impl FnMut([f32; CHANNELS])) {
+        self.render_with(out, each);
+    }
+
+    fn now(&self) -> Moment {
+        Moment::new(self.position(), self.elapsed_frames(), self.channels())
+    }
+}
+
+impl<S: FrameSource> Voices for FramePump<S> {
+    fn play(&mut self, playing: bool) {
+        self.set_playing(playing);
+    }
+
+    fn mute(&mut self, channel: usize, muted: bool) {
+        self.set_voice_muted(channel, muted);
+    }
+
+    fn voices(&mut self, out: &mut [f32], each: impl FnMut([f32; CHANNELS])) {
+        self.render_with(out, each);
+    }
+
+    fn now(&self) -> Moment {
+        Moment {
+            elapsed: self.elapsed_frames(),
+            channels: std::array::from_fn(|voice| {
+                (0, self.source().voice_pitch(voice).map_or(0, midi_note))
+            }),
+            ..Moment::default()
+        }
+    }
+}
+
+/// Whether there is more to hear.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Going = 0,
+    Finished = 1,
+    /// The tune's own program went wrong.
+    Failed = 2,
+}
+
 /// Everything that crosses between the two threads. The audio thread never
 /// waits: it records what it played, and picks up a seek only if nobody else
 /// is touching it.
 pub struct Transport {
     playing: AtomicBool,
     muted: AtomicU32,
+    status: AtomicU8,
     seek: Mutex<Seek>,
-    seeker: Seeker,
-    timing: Timing,
+    /// Only modules can seek: a chip tune is a program, and would have to run
+    /// from the start to get anywhere.
+    seeker: Option<Seeker>,
+    timing: Option<Timing>,
     sample_rate: u32,
     /// Frames rendered since the tune opened.
     written: AtomicU64,
@@ -90,13 +164,17 @@ pub struct Transport {
 }
 
 impl Transport {
-    pub fn new(engine: &Engine, timing: Timing, sample_rate: u32) -> Self {
+    pub fn new(song: &Song, sample_rate: u32) -> Self {
         Self {
             playing: AtomicBool::new(false),
             muted: AtomicU32::new(0),
+            status: AtomicU8::new(Status::Going as u8),
             seek: Mutex::default(),
-            seeker: engine.seeker(),
-            timing,
+            seeker: match &song.source {
+                Source::Module(engine) => Some(engine.seeker()),
+                _ => None,
+            },
+            timing: song.timing,
             sample_rate: sample_rate.max(1),
             written: AtomicU64::new(0),
             waves: (0..HISTORY).map(|_| AtomicU32::new(0)).collect(),
@@ -104,8 +182,13 @@ impl Transport {
         }
     }
 
-    pub fn seeker(&self) -> &Seeker {
-        &self.seeker
+    pub fn seeker(&self) -> Option<&Seeker> {
+        self.seeker.as_ref()
+    }
+
+    /// One of [`Status`]'s numbers.
+    pub fn status(&self) -> u8 {
+        self.status.load(Ordering::Relaxed)
     }
 
     pub fn set_playing(&self, playing: bool) {
@@ -117,11 +200,14 @@ impl Transport {
         self.muted.store(channels, Ordering::Relaxed);
     }
 
-    /// Go to a time in the song. Walks there on this thread.
+    /// Go to a time in a module. Walks there on this thread.
     pub fn seek(&self, time: Duration) {
-        let frames = time.min(self.timing.duration).as_nanos() * u128::from(self.sample_rate)
-            / 1_000_000_000;
-        let checkpoint = self.seeker.at(u64::try_from(frames).unwrap_or(0));
+        let (Some(seeker), Some(timing)) = (&self.seeker, self.timing) else {
+            return;
+        };
+        let frames =
+            time.min(timing.duration).as_nanos() * u128::from(self.sample_rate) / 1_000_000_000;
+        let checkpoint = seeker.at(u64::try_from(frames).unwrap_or(0));
         let target = Moment::new(
             checkpoint.position(),
             checkpoint.elapsed_frames(),
@@ -166,8 +252,8 @@ impl Transport {
     /// How far into the song a moment is.
     pub fn time(&self, moment: Moment) -> Duration {
         let nanos = u128::from(moment.elapsed) * 1_000_000_000 / u128::from(self.sample_rate);
-        self.timing
-            .within(Duration::from_nanos(u64::try_from(nanos).unwrap_or(0)))
+        let time = Duration::from_nanos(u64::try_from(nanos).unwrap_or(0));
+        self.timing.map_or(time, |timing| timing.within(time))
     }
 
     /// The last of a channel's wave that has been heard, oldest first.
@@ -188,42 +274,65 @@ impl Transport {
         }
     }
 
-    pub fn render(&self, engine: &mut Engine, out: &mut [f32]) {
+    pub fn render(&self, source: &mut Source, out: &mut [f32]) {
+        let status = match source {
+            Source::Module(engine) => {
+                if let Ok(mut seek) = self.seek.try_lock()
+                    && let Some(checkpoint) = seek.waiting.take()
+                {
+                    engine.jump(&checkpoint);
+                    seek.from = self.written.load(Ordering::Relaxed);
+                }
+                self.record(engine.as_mut(), out);
+                Status::Going
+            }
+            Source::Ay(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.is_finished() {
+                    Status::Finished
+                } else {
+                    Status::Going
+                }
+            }
+            Source::Sid(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.source().last_error().is_some() {
+                    Status::Failed
+                } else {
+                    Status::Going
+                }
+            }
+        };
+        self.status.store(status as u8, Ordering::Relaxed);
+    }
+
+    /// Render, keeping what each channel did for the interface to look up.
+    fn record(&self, player: &mut impl Voices, out: &mut [f32]) {
         let mut written = self.written.load(Ordering::Relaxed);
-        if let Ok(mut seek) = self.seek.try_lock()
-            && let Some(checkpoint) = seek.waiting.take()
-        {
-            engine.jump(&checkpoint);
-            seek.from = written;
-        }
-        engine.set_playing(self.playing.load(Ordering::Relaxed));
+        player.play(self.playing.load(Ordering::Relaxed));
         let muted = self.muted.load(Ordering::Relaxed);
         for channel in 0..CHANNELS {
-            engine.set_muted(channel, muted >> channel & 1 != 0);
+            player.mute(channel, muted >> channel & 1 != 0);
         }
         let mut rest = out;
         while !rest.is_empty() {
             // Stop at each block's end, so its position is the one it holds.
             let room = (BLOCK - written as usize % BLOCK) * 2;
             let (block, next) = rest.split_at_mut(room.min(rest.len()));
-            rest = next;
             let start = written;
-            engine.render_with(block, |voices| {
+            player.voices(block, |voices| {
                 let bytes = voices.map(|voice| (voice * 127.0) as i8 as u8);
                 self.waves[written as usize % HISTORY]
                     .store(u32::from_le_bytes(bytes), Ordering::Relaxed);
                 written += 1;
             });
-            let (place, channels) = Moment::new(
-                engine.position(),
-                engine.elapsed_frames(),
-                engine.channels(),
-            )
-            .pack();
+            let (place, channels) = player.now().pack();
             let slot = &self.moments[start as usize / BLOCK % self.moments.len()];
             slot.0.store(place, Ordering::Relaxed);
             slot.1.store(channels, Ordering::Relaxed);
+            rest = next;
             if written == start {
+                rest.fill(0.0);
                 break;
             }
         }
@@ -234,12 +343,12 @@ impl Transport {
 #[cfg(test)]
 mod tests {
     use super::{Moment, Transport};
-    use play198x_core::decode;
-    use play198x_core::engine::Engine;
+    use crate::song::{self, Source};
+    use play198x_core::probe::Format;
     use std::time::Duration;
 
     /// Two empty patterns with a looped square wave on channel 2, row 1.
-    fn tune() -> (Transport, Engine) {
+    fn tune() -> (Transport, Source) {
         let mut bytes = vec![0; 20];
         for slot in 0..31 {
             bytes.extend([0; 22]);
@@ -254,11 +363,15 @@ mod tests {
         bytes[patterns + 20..patterns + 24].copy_from_slice(&[0x01, 0xAC, 0x30, 0]);
         bytes.extend([127; 16]);
         bytes.extend([128; 16]);
-        let module = decode::module(&bytes).unwrap_or_else(|error| panic!("{error}"));
-        let engine = Engine::new(module, 48_000);
-        let transport = Transport::new(&engine, engine.timing(), 48_000);
+        play(bytes, Format::ProTracker, None)
+    }
+
+    fn play(bytes: Vec<u8>, format: Format, index: Option<usize>) -> (Transport, Source) {
+        let song = song::open(bytes.into(), format, index, 48_000)
+            .unwrap_or_else(|error| panic!("{error}"));
+        let transport = Transport::new(&song, 48_000);
         transport.set_playing(true);
-        (transport, engine)
+        (transport, song.source)
     }
 
     #[test]
@@ -308,5 +421,45 @@ mod tests {
         transport.render(&mut engine, &mut [0.0; 800]);
         assert_eq!(place(500), expected);
         assert!(transport.moment(500).elapsed > 8 * 48_000);
+    }
+
+    /// Voice 1 holds a sawtooth at 440 Hz. Its second song fails when played.
+    fn sid() -> Vec<u8> {
+        let mut bytes = vec![0; 0x7c];
+        bytes[..4].copy_from_slice(b"PSID");
+        let header = [2, 0x7c, 0x1000, 0x1000, 0x101d, 2, 1_u16];
+        for (slot, value) in bytes[4..18].chunks_mut(2).zip(header) {
+            slot.copy_from_slice(&value.to_be_bytes());
+        }
+        bytes[0x16..0x1a].copy_from_slice(b"Test");
+        bytes.extend([0x8d, 0x00, 0x20]); // STA $2000: which song
+        for (register, value) in [(0, 0x45), (1, 0x1d), (6, 0xf0), (4, 0x21), (0x18, 15)] {
+            bytes.extend([0xa9, value, 0x8d, register, 0xd4]);
+        }
+        bytes.push(0x60); // RTS
+        // $101D: LDA $2000; BEQ to the RTS; LDA $E000, in ROM; RTS
+        bytes.extend([0xad, 0x00, 0x20, 0xf0, 0x03, 0xad, 0x00, 0xe0, 0x60]);
+        bytes
+    }
+
+    #[test]
+    fn a_chip_tune_reports_its_voices_and_when_it_fails() {
+        let (transport, mut source) = play(sid(), Format::Sid, None);
+        for _ in 0..20 {
+            transport.render(&mut source, &mut [0.0; 1_024]);
+        }
+        assert_eq!(transport.moment(0).channels[..3], [(0, 69), (0, 0), (0, 0)]);
+        assert_eq!(transport.moment(0).elapsed, 20 * 512);
+        assert_eq!(transport.status(), 0);
+        let mut wave = [0; 256];
+        transport.wave(0, 0, &mut wave);
+        assert!(wave.iter().any(|&it| it > 30) && wave.iter().any(|&it| it < -30));
+        transport.seek(Duration::from_secs(5));
+        assert_eq!(transport.moment(0).elapsed, 20 * 512, "nowhere to seek to");
+
+        let (transport, mut source) = play(sid(), Format::Sid, Some(1));
+        let mut out = [1.0; 1_024];
+        transport.render(&mut source, &mut out);
+        assert_eq!((transport.status(), out), (2, [0.0; 1_024]));
     }
 }

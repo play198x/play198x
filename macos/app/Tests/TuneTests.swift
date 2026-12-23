@@ -35,7 +35,7 @@ final class TuneTests: XCTestCase {
     func testReportsWhatTheCoreRead() throws {
         let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(tune.title, "bridge test")
-        XCTAssertEqual(tune.formatTag, "M.K.")
+        XCTAssertEqual(tune.format, "ProTracker (M.K.)")
         XCTAssertEqual(tune.info.channels, 4)
         XCTAssertEqual(tune.info.orders, 1)
         XCTAssertEqual(tune.sampleNames.count, 31)
@@ -94,6 +94,46 @@ final class TuneTests: XCTestCase {
         XCTAssertGreaterThan(Self.render(player.tune, frames: 4_800).max() ?? 0, 0.01)
         player.toggleMute(0)
         XCTAssertEqual(player.muted, [0])
+    }
+
+    /// Two songs, each holding a sawtooth on voice 1. The second one's play
+    /// routine reads a ROM that Play198x does not have.
+    static func sid() -> Data {
+        func words(_ values: [UInt16]) -> [UInt8] { values.flatMap { [UInt8($0 >> 8), UInt8($0 & 255)] } }
+        func text(_ text: String) -> [UInt8] { text.utf8 + Array(repeating: 0, count: 32 - text.utf8.count) }
+        var bytes = Array("PSID".utf8) + words([2, 0x7C, 0x1000, 0x1000, 0x101D, 2, 1, 0, 0])
+        bytes += text("Saw") + text("Nobody") + text("2026 Nobody") + words([0, 0, 0])
+        bytes += [0x8D, 0x00, 0x20]
+        for (register, value) in [(0, 0x45), (1, 0x1D), (6, 0xF0), (4, 0x21), (0x18, 15)] as [(UInt8, UInt8)] {
+            bytes += [0xA9, value, 0x8D, register, 0xD4]
+        }
+        bytes += [0x60, 0xAD, 0x00, 0x20, 0xF0, 0x03, 0xAD, 0x00, 0xE0, 0x60]
+        return Data(bytes)
+    }
+
+    @MainActor func testPlaysAChipTuneAndItsOtherSongs() throws {
+        let tune = try openTune(Self.sid(), name: "test.sid")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Saw", "Nobody", "2026 Nobody"])
+        XCTAssertEqual(tune.format, "C64 SID tune")
+        XCTAssertEqual([tune.info.songs, tune.info.song, tune.info.channels, tune.info.patterns], [2, 0, 3, 0])
+        XCTAssertEqual(tune.duration, 0)
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_600).max() ?? 0, 0.01)
+        XCTAssertEqual(player.position.time_ms, 200)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.0), "A-4")
+        XCTAssertEqual(Notes.name(midi: player.position.notes.1), "")
+        XCTAssertEqual(tune.status, P198_STATUS_GOING)
+
+        let second = try tune.song(1)
+        XCTAssertEqual(second.info.song, 1)
+        second.setPlaying(true)
+        XCTAssertEqual(Set(Self.render(second, frames: 960)), [0])
+        XCTAssertEqual(second.status, P198_STATUS_FAILED)
+        XCTAssertThrowsError(try tune.song(2)) {
+            XCTAssertEqual($0.localizedDescription, "There is no such song in this file.")
+        }
     }
 
     func testWritesPatternsAsTrackersDo() throws {

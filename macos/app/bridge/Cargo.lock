@@ -45,6 +45,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu198x-gi-ay-3-8910"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "017490c81997b2fca7a7d9afcdabaf1c998d11194fb4b8cc8d02e65cc871a4fa"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "emu198x-mos-6502"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af004e091888bf7044a002911a7c2dff317c64e0e65f6e164644ed7d2cb346a2"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "emu198x-mos-sid-6581"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "224e0b2e026398035e787e8c934aa8a83a252bb5554f2a96b78d03752e4d4354"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "emu198x-zilog-z80"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "476e0409015673dd241bb1f451f281546c743a9db723a8278a5a68f5cdadd565"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -183,6 +219,10 @@ dependencies = [
 name = "play198x-core"
 version = "0.4.10"
 dependencies = [
+ "emu198x-gi-ay-3-8910",
+ "emu198x-mos-6502",
+ "emu198x-mos-sid-6581",
+ "emu198x-zilog-z80",
  "format198x-commodore-amiga-adf",
  "format198x-commodore-amiga-ilbm",
  "format198x-commodore-amiga-mod",
@@ -230,6 +270,36 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "serde"
+version = "1.0.230"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
+dependencies = [
+ "serde_core",
+ "serde_derive",
+]
+
+[[package]]
+name = "serde_core"
+version = "1.0.230"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
+dependencies = [
+ "serde_derive",
+]
+
+[[package]]
+name = "serde_derive"
+version = "1.0.230"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "syn"

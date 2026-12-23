@@ -1,0 +1,177 @@
+//! A tune of any format, opened at one of its songs.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use play198x_core::decode;
+use play198x_core::engine::{Engine, Timing};
+use play198x_core::metadata::{ay_meta, module_meta, sid_meta};
+use play198x_core::player::ay::{AyPlayer, format as ay};
+use play198x_core::player::pump::FramePump;
+use play198x_core::player::sid::SidPlayer;
+use play198x_core::player::sid::format::{self as sid, Kind, SidError, SidFile};
+use play198x_core::probe::Format;
+
+/// `.ay` files count time in fiftieths of a second.
+const AY_FRAME: Duration = Duration::from_millis(20);
+
+pub enum Source {
+    Module(Box<Engine>),
+    Ay(Box<FramePump<AyPlayer>>),
+    Sid(Box<FramePump<SidPlayer>>),
+}
+
+/// What the tune says about itself. Fields a format lacks are empty or zero.
+#[derive(Default)]
+pub struct About {
+    pub format: String,
+    pub title: String,
+    pub author: String,
+    pub comment: String,
+    /// One name for each song, which may be empty.
+    pub songs: Vec<String>,
+    pub channels: u8,
+    pub patterns: usize,
+    pub orders: usize,
+    pub samples: Vec<String>,
+    /// `None` when the file does not say.
+    pub duration: Option<Duration>,
+    pub loops: bool,
+}
+
+pub struct Song {
+    pub source: Source,
+    pub about: About,
+    /// Which of `about.songs` this is.
+    pub index: usize,
+    /// How a module's clock maps to its song.
+    pub timing: Option<Timing>,
+    /// The whole file, to open its other songs from.
+    pub bytes: Arc<[u8]>,
+    pub format: Format,
+}
+
+/// Open one song, or the one the file starts with. Errors are messages for
+/// the reader.
+pub fn open(
+    bytes: Arc<[u8]>,
+    format: Format,
+    index: Option<usize>,
+    sample_rate: u32,
+) -> Result<Song, String> {
+    let (source, about, index, timing) = match format {
+        Format::ProTracker => {
+            let module = decode::module(&bytes).map_err(crate::open::message)?;
+            let meta = module_meta(&module, sample_rate);
+            let about = About {
+                format: format!("ProTracker ({})", meta.format_tag),
+                title: meta.title,
+                songs: vec![String::new()],
+                channels: meta.channels,
+                patterns: meta.patterns,
+                orders: meta.orders,
+                samples: meta.sample_names,
+                duration: Some(meta.timing.duration),
+                loops: meta.timing.loops,
+                ..About::default()
+            };
+            let engine = Box::new(Engine::new(module, sample_rate));
+            (Source::Module(engine), about, 0, Some(meta.timing))
+        }
+        Format::Ay => {
+            let index = index.unwrap_or(0);
+            let file = ay::parse(&bytes).map_err(ay_message)?;
+            let player = AyPlayer::new(&bytes, index, sample_rate).map_err(ay_message)?;
+            let mut pump = FramePump::new(player);
+            let meta = ay_meta(&file);
+            let song = &meta.songs[index];
+            // Zero means the file does not say.
+            let duration = (song.length_frames > 0).then(|| {
+                let frames = u64::from(sample_rate / 50);
+                let (length, fade) = (song.length_frames, song.fade_frames);
+                pump.end_after(u64::from(length) * frames, u64::from(fade) * frames);
+                AY_FRAME * (u32::from(length) + u32::from(fade))
+            });
+            let about = About {
+                format: "ZX Spectrum .ay tune".to_owned(),
+                title: song.name.clone(),
+                author: meta.author,
+                comment: meta.misc,
+                songs: meta.songs.into_iter().map(|song| song.name).collect(),
+                channels: 4,
+                duration,
+                ..About::default()
+            };
+            (Source::Ay(Box::new(pump)), about, index, None)
+        }
+        Format::Sid => {
+            let file = sid::parse(&bytes).map_err(sid_message)?;
+            let meta = sid_meta(&file);
+            let index = index.unwrap_or(meta.start_song);
+            let player = SidPlayer::new(&bytes, index, sample_rate).map_err(sid_message)?;
+            let about = About {
+                format: "C64 SID tune".to_owned(),
+                title: meta.title,
+                author: meta.author,
+                comment: meta.released,
+                songs: vec![String::new(); usize::from(meta.songs)],
+                channels: 3,
+                ..About::default()
+            };
+            let pump = Box::new(FramePump::new(player));
+            (Source::Sid(pump), about, index, None)
+        }
+        _ => return Err("Play198x can't play this file.".to_owned()),
+    };
+    Ok(Song {
+        source,
+        about,
+        index,
+        timing,
+        bytes,
+        format,
+    })
+}
+
+/// Whether a SID file is the kind Play198x can call, from its header alone.
+pub fn sid_opens(bytes: &[u8]) -> bool {
+    sid::parse(bytes).is_ok_and(|file: SidFile| {
+        file.kind == Kind::Psid
+            && file.play_address != 0
+            && !file.mus_player
+            && file.second_sid_address == 0
+            && file.third_sid_address == 0
+    })
+}
+
+fn ay_message(error: ay::AyError) -> String {
+    use ay::AyError::{InitDidNotReturn, NoSuchSong};
+    match error {
+        NoSuchSong => "There is no such song in this file.",
+        InitDidNotReturn => "This tune never finishes getting ready to play.",
+        _ => "This .ay file is damaged.",
+    }
+    .to_owned()
+}
+
+fn sid_message(error: SidError) -> String {
+    match error {
+        SidError::RsidNotSupported | SidError::SelfDrivenNotSupported => {
+            "This tune drives the C64 directly, so it needs a whole C64 to play. \
+             Play198x can't play this kind."
+                .to_owned()
+        }
+        SidError::NeedsRom(kind) => format!(
+            "This tune uses the C64's own {} ROM, which Play198x doesn't include.",
+            kind.label()
+        ),
+        SidError::UnsupportedFeature(what) => {
+            format!("This tune needs {what}, which Play198x can't play yet.")
+        }
+        SidError::NoSuchSong => "There is no such song in this file.".to_owned(),
+        SidError::InitDidNotReturn | SidError::PlayDidNotReturn => {
+            "This tune's own program never finishes, so it can't be played.".to_owned()
+        }
+        _ => "This SID file is damaged, or newer than Play198x knows.".to_owned(),
+    }
+}

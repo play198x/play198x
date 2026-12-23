@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Play a tune</title>
-<meta name="description" content="Play, seek, mute channels and follow the pattern.">
+<meta name="description" content="Play, choose a song, seek, mute channels and follow the pattern.">
 <link rel="stylesheet" href="help.css">
 </head>
 <body>
@@ -11,14 +11,18 @@
 <h1>Play a tune</h1>
 <p>A file opens paused. Click the Play button or press Space to start it, and again to pause it.</p>
 <p>Only one tune plays at a time. Starting a second tune pauses the first, and each keeps its place.</p>
-<p>When a tune ends, it starts again. To stop it, pause it or close its window.</p>
+<p>When a module ends, it starts again. A Spectrum tune that says how long it is fades out, then stops. Other Spectrum tunes, and all Commodore 64 tunes, play until you pause them or close the window, though some fall silent by themselves.</p>
+<h2>Choose a song</h2>
+<p>Spectrum and Commodore 64 files often hold several songs, such as the title music, the music for each level and the sound effects. Choose one from the menu under the title, or press Command-Left Arrow and Command-Right Arrow to go through them. Choosing a song starts it from the beginning.</p>
 <h2>Go to another part of the tune</h2>
-<p>Drag the slider under the title and let go. The tune carries on from there as if it had played to that point, with the same speed, volume and held notes.</p>
+<p>In a module, drag the slider under the title and let go. The tune carries on from there as if it had played to that point, with the same speed, volume and held notes.</p>
+<p>Spectrum and Commodore 64 tunes have no slider. Each one is a small program, so the only way to reach a later part is to play up to it.</p>
 <h2>Listen to one channel</h2>
-<p>Each channel has its own box, showing the shape of its sound, its note and its sample. Click a box to mute that channel, and click again to bring it back. Option-click to hear that channel alone, and Option-click again to hear them all. You can also Control-click a box for the same choices.</p>
-<p>A muted channel keeps moving, so you can see what you're missing.</p>
+<p>Each channel has its own box, showing the shape of its sound, its note and, in a module, its sample. Click a box to mute that channel, and click again to bring it back. Option-click to hear that channel alone, and Option-click again to hear them all. You can also Control-click a box for the same choices.</p>
+<p>A muted channel keeps moving, so you can see what you're missing. The exception is a Commodore 64 tune, where a muted channel goes flat.</p>
+<p>Spectrum tunes have three channels from the sound chip, A, B and C, and a fourth for the computer's own speaker. Many tunes use only one or the other. Commodore 64 tunes have three channels.</p>
 <h2>Read the pattern</h2>
-<p>A module is a list of short patterns, played in order, with 64 rows each. The pattern moves up as the tune plays, and the row you're hearing is highlighted. Each channel has a column, read like this:</p>
+<p>Only modules have a pattern to show. A module is a list of short patterns, played in order, with 64 rows each. The pattern moves up as the tune plays, and the row you're hearing is highlighted. Each channel has a column, read like this:</p>
 <table>
 <tr><th>C-2</th><td>The note and its octave. C#2 is the next note up.</td></tr>
 <tr><th>01</th><td>The number of the sample that plays it.</td></tr>

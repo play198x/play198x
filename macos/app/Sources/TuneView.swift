@@ -5,14 +5,22 @@ private let gutter: CGFloat = 30
 private let gap: CGFloat = 6
 
 struct TuneView: View {
-    let tune: Tune
     let fileName: String
     @State private var player: TunePlayer
+    @State private var songProblem: String?
 
     init(tune: Tune, fileName: String) {
-        self.tune = tune
         self.fileName = fileName
         _player = State(initialValue: TunePlayer(tune: tune))
+    }
+
+    private var tune: Tune { player.tune }
+
+    /// The names in an `.ay` file belong to its songs, not to the whole file, so
+    /// the song picker shows them when there are several.
+    private var heading: String {
+        let namesSongs = tune.info.kind == P198_KIND_AY && tune.info.songs > 1
+        return tune.title.isEmpty || namesSongs ? fileName : tune.title
     }
 
     var body: some View {
@@ -30,37 +38,114 @@ struct TuneView: View {
                 .keyboardShortcut(.space, modifiers: [])
                 .help(player.isPlaying ? "Pause (Space)" : "Play (Space)")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tune.title.isEmpty ? fileName : tune.title)
+                    Text(heading)
                         .font(.title2.weight(.semibold))
                         .lineLimit(1)
                         .textSelection(.enabled)
-                    TimeSlider(player: player)
-                    if let problem = player.problem {
+                    if tune.isModule { TimeSlider(player: player) } else { TimeSoFar(player: player) }
+                    if let problem = player.problem ?? songProblem {
                         Text(problem).foregroundStyle(.red)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if tune.info.songs > 1 {
+                SongPicker(tune: tune, choose: choose)
             }
             HStack(spacing: gap) {
                 ForEach(0..<Int(tune.info.channels), id: \.self) { channel in
                     ChannelStrip(player: player, channel: channel)
                 }
             }
-            .padding(.leading, gutter)
-            .frame(height: 92)
-            TimelineView(.animation(paused: !player.isPlaying)) { _ in
-                let _ = player.seeks
-                let position = player.position
-                PatternGrid(
-                    tune: tune, pattern: Int(position.pattern), row: Int(position.row), muted: player.muted
-                )
-                .equatable()
+            .padding(.leading, tune.isModule ? gutter : 0)
+            .frame(minHeight: 92, maxHeight: tune.isModule ? 92 : .infinity)
+            if tune.isModule {
+                TimelineView(.animation(paused: !player.isPlaying)) { _ in
+                    let _ = player.seeks
+                    let position = player.position
+                    PatternGrid(
+                        tune: tune, pattern: Int(position.pattern), row: Int(position.row), muted: player.muted
+                    )
+                    .equatable()
+                }
             }
         }
         .padding()
         .details { TuneDetails(tune: tune, sounding: player.sounding) }
-        .task { await player.watchOutput() }
-        .task { await player.watchSamples() }
+        .task(id: ObjectIdentifier(player)) { await player.watchOutput() }
+        .task(id: ObjectIdentifier(player)) { await player.watchSong() }
+        .onChange(of: player.hasEnded) { _, hasEnded in
+            // Ready to play again from the start.
+            if hasEnded { open(song: Int(tune.info.song), playing: false) }
+        }
         .onDisappear { player.pause() }
+    }
+
+    private func choose(_ song: Int) { open(song: song, playing: player.isPlaying) }
+
+    private func open(song: Int, playing: Bool) {
+        do {
+            let next = TunePlayer(tune: try tune.song(song))
+            next.mute(player.muted)
+            player.pause()
+            player = next
+            songProblem = nil
+            if playing { next.play() }
+        } catch {
+            songProblem = "Song \(song + 1) can't be played. \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Chooses among the songs in one file.
+private struct SongPicker: View {
+    let tune: Tune
+    let choose: (Int) -> Void
+
+    var body: some View {
+        let song = Int(tune.info.song)
+        let last = Int(tune.info.songs) - 1
+        HStack {
+            Button("Previous Song", systemImage: "backward.end.fill") { choose(song - 1) }
+                .disabled(song == 0)
+                .keyboardShortcut(.leftArrow)
+                .help("Previous song (Command-Left Arrow)")
+            Picker("Song", selection: Binding(get: { song }, set: { choose($0) })) {
+                ForEach(0...last, id: \.self) { index in
+                    let name = tune.songNames[index]
+                    Text(name.isEmpty ? "Song \(index + 1) of \(last + 1)" : "\(index + 1). \(name)").tag(index)
+                }
+            }
+            .labelsHidden()
+            Button("Next Song", systemImage: "forward.end.fill") { choose(song + 1) }
+                .disabled(song == last)
+                .keyboardShortcut(.rightArrow)
+                .help("Next song (Command-Right Arrow)")
+        }
+        .labelStyle(.iconOnly)
+    }
+}
+
+/// The time so far in a chip tune, which can't go to another time: it is a
+/// program, and would have to run all the way there.
+private struct TimeSoFar: View {
+    let player: TunePlayer
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            let time = Double(player.position.time_ms) / 1_000
+            let duration = player.tune.duration
+            HStack {
+                Text(clock(time))
+                if duration > 0 {
+                    ProgressView(value: min(time, duration), total: duration)
+                        .accessibilityLabel("Time")
+                    Text(clock(duration))
+                }
+            }
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -118,6 +203,7 @@ private struct ChannelStrip: View {
 
     var body: some View {
         let isMuted = player.muted.contains(channel)
+        let name = player.tune.channelName(channel)
         Button {
             if NSEvent.modifierFlags.contains(.option) {
                 player.toggleSolo(channel)
@@ -130,7 +216,7 @@ private struct ChannelStrip: View {
                 let (note, sample) = sounding
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text("\(channel + 1)").foregroundStyle(.secondary)
+                        Text(name).foregroundStyle(.secondary)
                         Text(note)
                         Spacer()
                         Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -138,10 +224,12 @@ private struct ChannelStrip: View {
                     }
                     .font(.caption.monospaced())
                     Wave(samples: player.wave(channel: channel, count: Wave.width * 2))
-                    Text(sample)
-                        .font(.caption2.monospaced())
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
+                    if player.tune.isModule {
+                        Text(sample)
+                            .font(.caption2.monospaced())
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .opacity(isMuted ? 0.4 : 1)
             }
@@ -150,20 +238,28 @@ private struct ChannelStrip: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Click to mute channel \(channel + 1). Option-click to play it alone.")
+        .help("Click to mute \(spoken). Option-click to play it alone.")
         .contextMenu {
             Button(isMuted ? "Unmute" : "Mute") { player.toggleMute(channel) }
             Button("Play Only This Channel") { player.toggleSolo(channel) }
             Button("Play All Channels") { player.mute([]) }
         }
-        .accessibilityLabel("Channel \(channel + 1)")
+        .accessibilityLabel(spoken.capitalized)
         .accessibilityValue(isMuted ? "Muted" : "Playing")
+    }
+
+    private var spoken: String {
+        let name = player.tune.channelName(channel)
+        return name == "Speaker" ? "the speaker" : "channel \(name)"
     }
 
     private var sounding: (note: String, sample: String) {
         let position = player.position
         let samples = [position.samples.0, position.samples.1, position.samples.2, position.samples.3]
         let notes = [position.notes.0, position.notes.1, position.notes.2, position.notes.3]
+        if !player.tune.isModule {
+            return (notes.indices.contains(channel) ? Notes.name(midi: notes[channel]) : "", "")
+        }
         guard samples.indices.contains(channel), samples[channel] > 0 else { return ("", " ") }
         let slot = Int(samples[channel])
         let name = player.tune.sampleNames.indices.contains(slot - 1) ? player.tune.sampleNames[slot - 1] : ""
@@ -206,6 +302,11 @@ enum Notes {
     /// A note as trackers write it. Notes count from 1 at C-1.
     static func name(_ note: UInt8) -> String {
         note == 0 ? "···" : "\(names[(Int(note) - 1) % 12])\((Int(note) - 1) / 12 + 1)"
+    }
+
+    /// The nearest note to a chip's pitch, with A-4 at 440 Hz.
+    static func name(midi note: UInt8) -> String {
+        note < 12 ? "" : "\(names[Int(note) % 12])\(Int(note) / 12 - 1)"
     }
 
     /// Note, sample and effect, with dots for what is empty.
@@ -271,28 +372,41 @@ private struct TuneDetails: View {
     var body: some View {
         Form {
             Section("Details") {
-                LabeledContent("Format", value: "ProTracker (\(tune.formatTag))")
+                LabeledContent("Format", value: tune.format)
+                if !tune.author.isEmpty { LabeledContent("Author", value: tune.author) }
+                if !tune.comment.isEmpty {
+                    LabeledContent(tune.info.kind == P198_KIND_SID ? "Released" : "Notes", value: tune.comment)
+                }
                 LabeledContent("Length", value: length)
-                LabeledContent("Channels", value: "\(tune.info.channels)")
-                LabeledContent("Patterns", value: "\(tune.info.patterns)")
-            }
-            Section("Samples") {
-                ForEach(Array(tune.sampleNames.enumerated()), id: \.offset) { slot, name in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(slot + 1)")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 18, alignment: .trailing)
-                        Text(name).textSelection(.enabled)
-                    }
-                    .font(.caption.monospaced())
-                    .listRowBackground(sounding.contains(slot) ? Color.accentColor.opacity(0.3) : nil)
+                if tune.info.songs > 1 { LabeledContent("Songs", value: "\(tune.info.songs)") }
+                if tune.isModule {
+                    LabeledContent("Channels", value: "\(tune.info.channels)")
+                    LabeledContent("Patterns", value: "\(tune.info.patterns)")
                 }
             }
+            .textSelection(.enabled)
+            if tune.isModule { samples }
         }
         .formStyle(.grouped)
     }
 
+    private var samples: some View {
+        Section("Samples") {
+            ForEach(Array(tune.sampleNames.enumerated()), id: \.offset) { slot, name in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(slot + 1)")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, alignment: .trailing)
+                    Text(name).textSelection(.enabled)
+                }
+                .font(.caption.monospaced())
+                .listRowBackground(sounding.contains(slot) ? Color.accentColor.opacity(0.3) : nil)
+            }
+        }
+    }
+
     private var length: String {
-        tune.info.loops ? "\(clock(tune.duration)), then loops" : clock(tune.duration)
+        if tune.duration == 0 { return "Not set by the file" }
+        return tune.info.loops ? "\(clock(tune.duration)), then loops" : clock(tune.duration)
     }
 }
