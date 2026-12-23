@@ -69,9 +69,14 @@ impl C64Host {
         self.write(0x0001, bank_for_call(address));
     }
 
-    /// Establish the timer-A latch the PSID environment specifies. The host
-    /// drives calls itself; these bytes are the observable CIA state for
-    /// routines that inspect or rewrite it.
+    /// The latch CIA 1's timer A reloads from, as the tune last wrote it.
+    #[must_use]
+    pub fn cia_timer_a(&self) -> u16 {
+        u16::from_le_bytes([self.io[0x0c04], self.io[0x0c05]])
+    }
+
+    /// Establish the timer-A latch the PSID environment specifies. The player
+    /// makes the calls itself, and reads this back to know how often.
     pub fn set_cia_timer_a(&mut self, latch: u16) {
         let [low, high] = latch.to_le_bytes();
         self.io[0x0c04] = low;
