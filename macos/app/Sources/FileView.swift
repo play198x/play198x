@@ -6,11 +6,17 @@ struct FileView: View {
 
     var body: some View {
         MediaView(media: file.media, name: file.name)
-        .frame(minWidth: 380, minHeight: 320)
+        .frame(minWidth: minWidth, minHeight: 320)
         .dropDestination(for: URL.self) { urls, _ in
             Task { for url in urls { try? await openDocument(at: url) } }
             return !urls.isEmpty
         }
+    }
+
+    /// Room for the list and the details at their widest, or AppKit lays out
+    /// for ever and crashes.
+    private var minWidth: CGFloat {
+        if case .success(.archive) = file.media { 740 } else { 380 }
     }
 }
 
