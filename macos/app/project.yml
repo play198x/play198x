@@ -1,7 +1,7 @@
 name: Play198x
 options:
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "15.0"
 settings:
   base:
     SWIFT_VERSION: "6.0"

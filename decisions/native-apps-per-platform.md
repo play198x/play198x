@@ -16,6 +16,11 @@
    Writing media in another format is Build198x's job.
 5. **One file, one window.** Several can be open, as windows or tabs, but only
    one tune plays at a time. A file opens paused.
+6. The Mac app supports the **latest three versions of macOS**: today 15, 26 and
+   27. The oldest is dropped each autumn, when a new one comes out, and the
+   oldest supported version must be one the checks run on.
+7. **Intel Macs are on the way out.** Support ends shortly, so nothing new
+   should depend on it. Until then the app still builds for them.
 
 This replaces the choice of GPUI in the
 [first design](https://github.com/play198x/docs/blob/main/specs/2026-08-25-data-driven-core-design.md).
@@ -35,6 +40,12 @@ The cost is writing each screen up to three times. Keeping everything but the
 interface in the core holds that down, and so does not starting the second app
 until the first has settled.
 
+Three versions of macOS are the ones Apple usually still sends security fixes
+to. The app is developed on macOS 27 and nothing tests 26 yet. macOS 26 is also
+the last to run on Intel. GitHub tests the app on an Intel Mac
+with macOS 15, because those are the machines it has free, so dropping Intel
+means moving that check to Apple silicon first.
+
 ## How the Mac app reaches the core
 
 `macos/app/bridge` exposes the core through a small C interface. Only its `ffi`
@@ -53,4 +64,5 @@ listener opens, so the system enforces rule 4 as well.
 - add a toolkit that draws its own controls
 - put format or playback logic in an app
 - add saving, exporting or converting
+- support a macOS older than the one the checks run on
 - start the Linux or Windows app before the Mac app has settled

@@ -11,7 +11,7 @@ tune pauses the others.
 
 ## Build
 
-You need macOS 14 or later, Xcode with the Swift 6 compiler,
+You need macOS 15 or later, Xcode with the Swift 6 compiler,
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) and the repository's Rust
 toolchain.
 

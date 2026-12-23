@@ -4,11 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 manifest=bridge/Cargo.toml
-MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --locked --release \
+MACOSX_DEPLOYMENT_TARGET=15.0 cargo build --locked --release \
   --manifest-path "$manifest" --target-dir "$PWD/.build/rust"
 # Xcode would otherwise prefer the dynamic library, which the app cannot find.
 test ! -e .build/rust/release/libplay198x_mac.dylib
-# Help needs both kinds of search index: macOS 14 and later read the second.
+# Help Viewer reads the second of these search indexes.
 help=.build/Play198x.help
 rm -rf "$help"
 cp -R Help "$help"
