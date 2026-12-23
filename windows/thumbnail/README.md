@@ -21,7 +21,9 @@ Passed on Windows 11 Pro Arm64, build 26300, in a UTM virtual machine on an Appl
 - The default application was unchanged after install and after removal, both with no application set for .ilbm and with one set.
 - After removal the provider registration was gone and a fresh ILBM had no thumbnail. An empty `.ilbm\ShellEx` key remained.
 
-The x64 DLL builds with MSVC and its Rust tests pass under emulation on the same machine. Explorer on x64 Windows has not been tested.
+On x64, the `Windows thumbnail prototype` workflow builds the DLL with MSVC on Windows Server 2025 and runs `check.ps1` as a new standard user. It installs the provider, asks the Shell for the thumbnail of a good and a wrong-format file, then uninstalls. It also saves a screenshot of the files in Explorer, including sunset.ilbm, an original 320×200 picture. x64 desktop editions of Windows have not been tested.
+
+Run Explorer and the installer as an ordinary user. Windows ignores per-user COM registration in elevated processes, so they show no thumbnail.
 
 ### Repeat the check
 
