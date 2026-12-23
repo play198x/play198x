@@ -1,0 +1,84 @@
+name: Windows thumbnail prototype
+
+on:
+  pull_request:
+    paths:
+      - 'windows/thumbnail/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/windows-thumbnail.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Explorer thumbnails (x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: windows/thumbnail
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust from the repository pin
+        run: rustup show
+      - name: Test and build the renderer
+        shell: cmd
+        run: |
+          cargo test --locked || exit /b 1
+          cargo build --release --locked || exit /b 1
+      - name: Build the provider with MSVC
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /std:c++17 /EHsc /LD /MD provider.cpp target\release\play198x_ilbm_thumbnail.lib /link /DEF:exports.def /OUT:Play198x.dll gdi32.lib ole32.lib uuid.lib advapi32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
+      - name: Install, ask the Shell for thumbnails, uninstall
+        shell: powershell
+        # The runner is an administrator, and Windows ignores per-user COM
+        # classes in elevated processes. Log a new standard user in over Remote
+        # Desktop instead, which also gives Explorer a desktop to draw on.
+        run: |
+          $dir = 'C:\thumbnail-check'
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item Play198x.dll, *.ps1, *.ilbm, README.md $dir
+          icacls.exe $dir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          $plain = "Aa1!$([guid]::NewGuid().ToString('N').Substring(0, 20))"
+          New-LocalUser thumbs -Password (ConvertTo-SecureString $plain -AsPlainText -Force) | Out-Null
+          # Users, and Remote Desktop Users.
+          'S-1-5-32-545', 'S-1-5-32-555' | ForEach-Object { Add-LocalGroupMember -SID $_ -Member thumbs }
+
+          # Skip first-run screens and the certificate prompt.
+          reg.exe add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
+          reg.exe add HKLM\SOFTWARE\Microsoft\ServerManager /v DoNotOpenServerManagerAtLogon /t REG_DWORD /d 1 /f
+          reg.exe add 'HKCU\Software\Microsoft\Terminal Server Client' /v AuthenticationLevelOverride /t REG_DWORD /d 0 /f
+          reg.exe add 'HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server' /v fDenyTSConnections /t REG_DWORD /d 0 /f
+          Start-Service TermService
+          cmdkey.exe /generic:TERMSRV/127.0.0.2 "/user:$env:COMPUTERNAME\thumbs" "/pass:$plain"
+          Start-Process mstsc.exe '/v:127.0.0.2 /w:1024 /h:768'
+          function Wait-For([string]$What, [int]$Seconds, [scriptblock]$Test) {
+            foreach ($i in 1..$Seconds) { if (& $Test) { return }; Start-Sleep 1 }
+            throw "Gave up waiting for $What"
+          }
+          Wait-For 'the desktop' 90 { Get-Process explorer -IncludeUserName | Where-Object UserName -Like '*\thumbs' }
+          Start-Sleep 15
+
+          Set-Content "$dir\run.cmd" -Encoding ascii @"
+          @powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dir\check.ps1 -Out $dir\out > $dir\log.txt 2>&1
+          @echo %errorlevel% > $dir\exit.txt
+          "@
+          schtasks.exe /create /f /tn thumbnail-check /tr "$dir\run.cmd" /sc once /st 23:59 /ru thumbs /it
+          schtasks.exe /run /tn thumbnail-check
+          try { Wait-For 'the check' 180 { Test-Path "$dir\exit.txt" } } finally { Get-Content "$dir\log.txt" }
+          Start-Sleep 1
+          exit [int](Get-Content "$dir\exit.txt")
+      - name: Upload the Explorer screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: explorer-thumbnails
+          path: C:/thumbnail-check/out/explorer.png
+          if-no-files-found: warn
+          retention-days: 14
