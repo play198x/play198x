@@ -168,8 +168,10 @@ fn engine_render_allocates_nothing() {
     // The first call is measured too. Anything lazily built on first render is
     // exactly the bug this test is for: it would allocate once, on the audio
     // thread, in the worst possible place.
+    let checkpoint = engine.seeker().at(1_000);
     for call in 1..=3 {
         start_counting();
+        engine.jump(&checkpoint);
         let frames = engine.render(&mut buf);
         let allocations = stop_counting();
         assert_eq!(frames, 44_100);

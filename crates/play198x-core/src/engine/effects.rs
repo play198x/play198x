@@ -225,7 +225,7 @@ fn waveform(ctrl: u8, position: u8, amplitude: u8, scale: i32) -> i32 {
 /// `set_period` (line 1852) walks `mt_PeriodTable` with `dbhs`, stopping at
 /// the first entry the note is not above; a note below every entry leaves the
 /// index at the last note rather than running off the table.
-fn nearest_note(table: &[u16; NOTES], period: u16) -> usize {
+pub(super) fn nearest_note(table: &[u16; NOTES], period: u16) -> usize {
     for (index, entry) in table.iter().enumerate() {
         if period >= *entry {
             return index;
