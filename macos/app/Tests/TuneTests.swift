@@ -159,25 +159,35 @@ final class TuneTests: XCTestCase {
     }
 
     /// Plays a real module, muted, on the real output, and times each render on
-    /// the audio thread's terms. Run with TEST_RUNNER_PLAY198X_MOD=/path/to/a.mod.
-    @MainActor func testRealModuleRendersInTime() async throws {
-        guard let path = ProcessInfo.processInfo.environment["PLAY198X_MOD"] else {
-            throw XCTSkip("PLAY198X_MOD is not set")
+    /// the audio thread's terms. Run with TEST_RUNNER_PLAY198X_TUNE=/path/to/a/tune.
+    @MainActor func testRealTuneRendersInTime() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PLAY198X_TUNE"] else {
+            throw XCTSkip("PLAY198X_TUNE is not set")
         }
         let url = URL(fileURLWithPath: path)
         let data = try Data(contentsOf: url)
 
-        // The whole song, in buffers as small as the Mac is likely to ask for.
-        let timed = try openTune(data, name: url.lastPathComponent)
-        timed.setPlaying(true)
-        let frames = 128
-        var out = [Float](repeating: 0, count: frames * 2)
-        var slowest = Duration.zero
-        for _ in 0..<(Int(timed.info.duration_ms) * 48 / frames) {
-            slowest = max(slowest, ContinuousClock().measure {
-                out.withUnsafeMutableBufferPointer { timed.render(into: $0.baseAddress!, frames: frames) }
-            })
+        // The whole song, or three minutes when the file gives no length. A chip
+        // tune does a fiftieth of a second's work at once, so it gets the Mac's
+        // usual buffer; a module has to manage in a much smaller one.
+        // Timed three times, keeping each buffer's fastest, so that other work on
+        // the Mac doesn't count.
+        var frames = 128
+        var fastest: [Duration] = []
+        for _ in 0..<3 {
+            let timed = try openTune(data, name: url.lastPathComponent)
+            timed.setPlaying(true)
+            if !timed.isModule { frames = 512 }
+            let length = timed.duration > 0 ? timed.duration : 180
+            var out = [Float](repeating: 0, count: frames * 2)
+            let times = (0..<(Int(length * 48_000) / frames)).map { _ in
+                ContinuousClock().measure {
+                    out.withUnsafeMutableBufferPointer { timed.render(into: $0.baseAddress!, frames: frames) }
+                }
+            }
+            fastest = fastest.isEmpty ? times : zip(fastest, times).map { min($0, $1) }
         }
+        let slowest = try XCTUnwrap(fastest.max())
         let deadline = Duration.seconds(Double(frames) / 48_000)
         print("RESULT slowest \(slowest) of \(deadline)")
         XCTAssertLessThan(slowest, deadline)
@@ -203,7 +213,7 @@ final class TuneTests: XCTestCase {
         let position = tune.position(delay: 0)
         try await Task.sleep(for: .seconds(5))
         print("RESULT overloads at \(overloads), playing from 0 to 20 s")
-        XCTAssertGreaterThan(Int(position.order) * 64 + Int(position.row), 0)
+        XCTAssertGreaterThan(position.time_ms, 15_000)
     }
 
     private static func render(_ tune: Tune, frames: Int) -> [Float] {
