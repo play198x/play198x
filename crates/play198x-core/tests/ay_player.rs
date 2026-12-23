@@ -928,3 +928,60 @@ fn the_pump_serves_worklet_quanta_from_this_players_frames() {
         "the chip was programmed but the pump rendered silence (peak {peak})"
     );
 }
+
+/// Tones on channels A and B and a square wave on the speaker.
+fn two_tones_and_a_speaker() -> Vec<u8> {
+    let mut code = vec![0u8; 0x100];
+    let mut at = 0;
+    // A: period 111, near 998 Hz. B: period 222. C: off.
+    for (reg, val) in [(0u8, 111u8), (2, 222), (7, 0x3C), (8, 15), (9, 8), (10, 15)] {
+        code[at..at + 14].copy_from_slice(&[
+            0x01, 0xFD, 0xFF, 0x3E, reg, 0xED, 0x79, 0x01, 0xFD, 0xBF, 0x3E, val, 0xED, 0x79,
+        ]);
+        at += 14;
+    }
+    code[at] = 0xC9; // RET
+    // LD B,20; loop: LD A,$10; OUT ($FE),A; XOR A; OUT ($FE),A; DJNZ loop; RET
+    code[0x80..0x8C].copy_from_slice(&[
+        0x06, 20, 0x3E, 0x10, 0xD3, 0xFE, 0xAF, 0xD3, 0xFE, 0x10, 0xF7, 0xC9,
+    ]);
+    common::build_ay(0x8000, 0x8080, 0x8000, &code)
+}
+
+#[test]
+fn each_voice_can_be_heard_named_and_muted_apart() {
+    use play198x_core::player::pump::{FramePump, FrameSource};
+
+    let bytes = two_tones_and_a_speaker();
+    let play = |muted: &[usize]| {
+        let mut pump = FramePump::new(AyPlayer::new(&bytes, 0, 48_000).unwrap());
+        for &voice in muted {
+            pump.set_voice_muted(voice, true);
+        }
+        let mut peaks = [0.0f32; 4];
+        let mut out = vec![0.0; 9_600 * 2];
+        pump.render_with(&mut out, |voices| {
+            for (peak, voice) in peaks.iter_mut().zip(voices) {
+                *peak = peak.max(voice.abs());
+            }
+        });
+        let loudest = out.iter().fold(0.0f32, |loudest, it| loudest.max(it.abs()));
+        (pump, peaks, loudest)
+    };
+
+    let (pump, peaks, _) = play(&[]);
+    assert!(
+        peaks[0] > 0.4 && peaks[1] > 0.05 && peaks[3] > 0.1,
+        "{peaks:?}"
+    );
+    let pitch = |voice| pump.source().voice_pitch(voice);
+    assert!((pitch(0).unwrap() - 998.5).abs() < 0.5);
+    assert!((pitch(1).unwrap() - 499.3).abs() < 0.5);
+    assert_eq!((pitch(2), pitch(3), pitch(9)), (None, None, None));
+
+    let (_, muted_peaks, loudest) = play(&[0, 1, 2, 3]);
+    assert!(loudest < 1e-3, "nothing left: {loudest}");
+    assert_eq!(muted_peaks, peaks, "and still shows what each is doing");
+    let (_, _, speaker) = play(&[0, 1, 2]);
+    assert!(speaker > 0.1);
+}

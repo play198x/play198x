@@ -3,6 +3,7 @@ pub mod format;
 use crate::host::spectrum::{
     AY_SELECT_DECODE_MASK, AY_SELECT_DECODE_MATCH, SpectrumHost, UNATTACHED_BUS,
 };
+use crate::player::pump::VOICES;
 use emu198x_gi_ay_3_8910::Ay3_8910;
 use format::{AyError, AyFile, Song};
 
@@ -264,6 +265,12 @@ pub struct AyPlayer {
     /// AC-couples the chip's output, for the same reason and against a
     /// larger offset — see [`AyPlayer::render`].
     ay_dc: DcBlocker,
+    /// Each voice's own samples for the last frame rendered: the chip's three
+    /// channels, then the speaker.
+    voices: [Vec<f32>; VOICES],
+    /// AC-couples each channel, as `ay_dc` does their sum.
+    voice_dc: [DcBlocker; 3],
+    speaker_muted: bool,
     /// The largest absolute sample seen before `render`'s clamp, since
     /// construction. See [`AyPlayer::peak_before_clamp`].
     peak_before_clamp: f32,
@@ -360,7 +367,9 @@ impl AyPlayer {
         // answers the bus: an `IN` from the AY's port is the machine's
         // answer to give, and a chip owned by the player would leave
         // `SpectrumHost::step` answering one thing and this player another.
-        host.ay = Some(Ay3_8910::new(AY_CLOCK_HZ, sample_rate, samples_per_frame));
+        let mut ay = Ay3_8910::new(AY_CLOCK_HZ, sample_rate, samples_per_frame);
+        ay.record_channels(true);
+        host.ay = Some(ay);
         let mut player = Self {
             host,
             song,
@@ -374,6 +383,9 @@ impl AyPlayer {
             beeper_accumulator: 0,
             beeper_dc: DcBlocker::new(sample_rate),
             ay_dc: DcBlocker::new(sample_rate),
+            voices: std::array::from_fn(|_| vec![0.0; samples_per_frame]),
+            voice_dc: std::array::from_fn(|_| DcBlocker::new(sample_rate)),
+            speaker_muted: false,
             peak_before_clamp: 0.0,
             any_port_read: false,
             ay_read: false,
@@ -524,9 +536,23 @@ impl AyPlayer {
         // transient that corresponds to no real event. Without this gate
         // the transient would land in the first frame of every tune that
         // makes no beeper sound at all.
+        let [channels @ .., speaker] = &mut self.voices;
+        speaker.fill(0.0);
         if self.host.speaker_written {
-            for (sample, beep) in mono.iter_mut().zip(self.beeper.iter()) {
-                *sample += BEEPER_GAIN * beep;
+            for (voice, beep) in speaker.iter_mut().zip(&self.beeper) {
+                *voice = BEEPER_GAIN * beep;
+            }
+            if !self.speaker_muted {
+                for (sample, voice) in mono.iter_mut().zip(speaker) {
+                    *sample += *voice;
+                }
+            }
+        }
+        if let Some(ay) = &self.host.ay {
+            for (index, (voice, dc)) in channels.iter_mut().zip(&mut self.voice_dc).enumerate() {
+                for (out, &level) in voice.iter_mut().zip(ay.channel_samples(index)) {
+                    *out = dc.filter(level);
+                }
             }
         }
         self.beeper.clear();
@@ -767,5 +793,29 @@ impl crate::player::pump::FrameSource for AyPlayer {
 
     fn song(&self) -> usize {
         self.song_index
+    }
+
+    fn voice_samples(&self, voice: usize) -> &[f32] {
+        self.voices.get(voice).map_or(&[], Vec::as_slice)
+    }
+
+    fn voice_pitch(&self, voice: usize) -> Option<f32> {
+        let registers = self.host.ay.as_ref()?.registers();
+        // Register 7 switches a channel's tone on with a 0. A volume register
+        // holds a level, or bit 4 to follow the envelope.
+        let sounds =
+            voice < 3 && registers[7] & 1 << voice == 0 && registers[8 + voice] & 0x1f != 0;
+        sounds.then(|| {
+            let period = u16::from_le_bytes([registers[voice * 2], registers[voice * 2 + 1] & 15]);
+            AY_CLOCK_HZ as f32 / (16.0 * f32::from(period.max(1)))
+        })
+    }
+
+    fn set_voice_muted(&mut self, voice: usize, muted: bool) {
+        if voice == 3 {
+            self.speaker_muted = muted;
+        } else if let Some(ay) = &mut self.host.ay {
+            ay.set_channel_muted(voice, muted);
+        }
     }
 }

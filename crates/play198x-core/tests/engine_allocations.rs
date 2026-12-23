@@ -104,7 +104,8 @@ fn rendering_allocates_nothing() {
 
 #[cfg(feature = "sid")]
 fn sid_render_allocates_nothing() {
-    use play198x_core::player::pump::FrameSource;
+    use play198x_core::player::Player;
+    use play198x_core::player::pump::{FramePump, FrameSource};
     use play198x_core::player::sid::SidPlayer;
 
     // Callable PSID: init returns; play writes a saw voice then returns.
@@ -128,6 +129,20 @@ fn sid_render_allocates_nothing() {
     bytes[14..16].copy_from_slice(&1u16.to_be_bytes());
     bytes[16..18].copy_from_slice(&1u16.to_be_bytes());
     bytes.extend_from_slice(&code);
+
+    // The slowest timer there is, so the longest frame, from the first render.
+    let mut slow = bytes.clone();
+    slow[0x15] = 1;
+    slow[0x0b] = 0x20;
+    slow.extend([
+        0xa9, 0xff, 0x8d, 0x04, 0xdc, 0x8d, 0x05, 0xdc, 0x60, // $DC04/5 = $FFFF
+    ]);
+    let mut pump = FramePump::new(SidPlayer::new(&slow, 0, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    start_counting();
+    pump.render(&mut buf);
+    assert_eq!(stop_counting(), 0, "the pump and the slowest tune");
+    assert!(pump.source().samples_per_frame() > 3_000);
 
     let mut player = SidPlayer::new(&bytes, 0, 44_100).unwrap();
     let mut buf = vec![0f32; 44_100 / 50 * 2];

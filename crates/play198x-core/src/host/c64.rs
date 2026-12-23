@@ -1,7 +1,7 @@
 //! The small C64-shaped host callable PSID routines need.
 
 use emu198x_mos_6502::M6502;
-pub use emu198x_mos_sid_6581::{Sid6581, SidModel};
+pub use emu198x_mos_sid_6581::{Sid6581, SidChannel, SidModel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RomKind {

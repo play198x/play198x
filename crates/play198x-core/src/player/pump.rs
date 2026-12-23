@@ -26,6 +26,10 @@
 
 use super::{Player, Position};
 
+/// The most voices any format has: the AY's three channels and the Spectrum's
+/// own speaker.
+pub const VOICES: usize = 4;
+
 /// Something that produces audio exactly one frame at a time.
 ///
 /// Implement this for a format whose player is driven by an interrupt rather
@@ -59,6 +63,46 @@ pub trait FrameSource {
     fn song(&self) -> usize {
         0
     }
+
+    /// The longest frame this source can produce, in stereo frames. The pump
+    /// makes room for it once, so that playing allocates nothing.
+    fn longest_frame(&self) -> usize {
+        self.samples_per_frame()
+    }
+
+    /// One voice's own samples for the frame last rendered, about -1.0 to
+    /// 1.0. Empty for a voice the format does not have.
+    fn voice_samples(&self, _voice: usize) -> &[f32] {
+        &[]
+    }
+
+    /// The pitch a voice is playing, in hertz. `None` when it is quiet or has
+    /// no pitch, as noise does.
+    fn voice_pitch(&self, _voice: usize) -> Option<f32> {
+        None
+    }
+
+    /// Leave a voice out of the mix, or put it back. The tune's own code runs
+    /// on unaware.
+    fn set_voice_muted(&mut self, _voice: usize, _muted: bool) {}
+}
+
+/// Where a song stops, in output frames from its start.
+#[derive(Clone, Copy)]
+struct Ending {
+    fade_from: u64,
+    fade: u64,
+}
+
+impl Ending {
+    /// How loud the song is at `at`, or `None` once it is over.
+    fn gain(self, at: u64) -> Option<f32> {
+        match at.checked_sub(self.fade_from) {
+            None => Some(1.0),
+            Some(into) if into < self.fade => Some(1.0 - into as f32 / self.fade as f32),
+            Some(_) => None,
+        }
+    }
 }
 
 /// Serves any request from a [`FrameSource`], a frame at a time.
@@ -76,19 +120,54 @@ pub struct FramePump<S: FrameSource> {
     cursor: usize,
     playing: bool,
     frames_run: u32,
+    /// Output frames played since the song started.
+    elapsed: u64,
+    ending: Option<Ending>,
+    finished: bool,
 }
 
 impl<S: FrameSource> FramePump<S> {
     /// Wrap a source. Nothing is rendered until the first [`Player::render`].
     pub fn new(source: S) -> Self {
         Self {
+            frame: vec![0.0; source.longest_frame() * 2],
             source,
-            frame: Vec::new(),
             filled: 0,
             cursor: 0,
             playing: true,
             frames_run: 0,
+            elapsed: 0,
+            ending: None,
+            finished: false,
         }
+    }
+
+    /// End the song `length` output frames from its start, fading out over
+    /// the `fade` frames after that. Without this it plays for ever.
+    pub fn end_after(&mut self, length: u64, fade: u64) {
+        self.ending = Some(Ending {
+            fade_from: length,
+            fade,
+        });
+    }
+
+    /// Whether the song has reached the end set by [`Self::end_after`]. It
+    /// renders silence from then on.
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    /// Output frames played since the song started, not counting pauses.
+    #[must_use]
+    pub fn elapsed_frames(&self) -> u64 {
+        self.elapsed
+    }
+
+    /// See [`FrameSource::set_voice_muted`]. It takes effect from the next
+    /// frame the source runs.
+    pub fn set_voice_muted(&mut self, voice: usize, muted: bool) {
+        self.source.set_voice_muted(voice, muted);
     }
 
     /// The source underneath, for the format-specific things a `Player` does
@@ -111,38 +190,52 @@ impl<S: FrameSource> FramePump<S> {
     }
 }
 
-impl<S: FrameSource> Player for FramePump<S> {
-    fn render(&mut self, out: &mut [f32]) -> usize {
+impl<S: FrameSource> FramePump<S> {
+    /// [`Player::render`], handing `each` every voice's own sample for every
+    /// output frame. It is not called for frames that are only silence.
+    pub fn render_with(&mut self, out: &mut [f32], mut each: impl FnMut([f32; VOICES])) -> usize {
         let wanted = out.len() / 2;
-
-        if !self.playing {
-            // Exact zeroes for the whole request, per the trait's rule: a
-            // worklet handed a short buffer clicks, and a stale one screeches.
-            out[..wanted * 2].fill(0.0);
-            return wanted;
-        }
-
         let mut written = 0;
-        while written < wanted {
+        while self.playing && !self.finished && written < wanted {
             if self.cursor >= self.filled {
                 self.pump();
                 // A source that yields nothing would spin here forever.
                 // Treat it as silence rather than hanging the audio thread.
                 if self.filled == 0 {
-                    out[written * 2..wanted * 2].fill(0.0);
-                    return wanted;
+                    break;
                 }
             }
 
             let take = (self.filled - self.cursor).min(wanted - written);
             let src = self.cursor * 2..(self.cursor + take) * 2;
-            let dst = written * 2..(written + take) * 2;
-            out[dst].copy_from_slice(&self.frame[src]);
+            let dst = &mut out[written * 2..(written + take) * 2];
+            dst.copy_from_slice(&self.frame[src]);
 
-            self.cursor += take;
-            written += take;
+            let voices: [&[f32]; VOICES] =
+                std::array::from_fn(|voice| self.source.voice_samples(voice));
+            for slot in dst.as_chunks_mut::<2>().0 {
+                let gain = self.ending.map_or(Some(1.0), |it| it.gain(self.elapsed));
+                let Some(gain) = gain else {
+                    self.finished = true;
+                    break;
+                };
+                *slot = slot.map(|sample| sample * gain);
+                each(voices.map(|voice| voice.get(self.cursor).map_or(0.0, |it| it * gain)));
+                self.cursor += 1;
+                self.elapsed += 1;
+                written += 1;
+            }
         }
-        written
+        // Exact zeroes for the rest of the request, per the trait's rule: a
+        // worklet handed a short buffer clicks, and a stale one screeches.
+        out[written * 2..wanted * 2].fill(0.0);
+        wanted
+    }
+}
+
+impl<S: FrameSource> Player for FramePump<S> {
+    fn render(&mut self, out: &mut [f32]) -> usize {
+        self.render_with(out, |_| {})
     }
 
     fn set_playing(&mut self, playing: bool) {
