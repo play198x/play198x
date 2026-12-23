@@ -8,6 +8,13 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --locked --release \
   --manifest-path "$manifest" --target-dir "$PWD/.build/rust"
 # Xcode would otherwise prefer the dynamic library, which the app cannot find.
 test ! -e .build/rust/release/libplay198x_mac.dylib
+# Help needs both kinds of search index: macOS 14 and later read the second.
+help=.build/Play198x.help
+rm -rf "$help"
+cp -R Help "$help"
+pages="$help/Contents/Resources/en.lproj"
+hiutil -I lsm -Caf "$pages/search.helpindex" "$pages"
+hiutil -I corespotlight -Caf "$pages/search.cshelpindex" "$pages"
 xcodegen generate --quiet
 common=(-project Play198x.xcodeproj -scheme Play198x -derivedDataPath .build/xcode
   -destination "platform=macOS,arch=$(uname -m)" -quiet)

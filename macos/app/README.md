@@ -34,6 +34,16 @@ The tests check that the Mac's audio output carries exactly the samples the core
 rendered. Set `TEST_RUNNER_PLAY198X_MOD` to a real module's path to also time
 rendering and play 20 seconds of it, muted, on the real output.
 
+## Icon and help
+
+The icon is the Play tile from the 198x logo suite, placed on Apple's icon grid.
+`icon/make.py` renders it again from the suite's `play-icon-colour.svg`.
+
+`Help/` is the Help Book behind the Help menu. Update it in the same change as
+anything it describes.
+
+## How it fits together
+
 `bridge/` is the C interface between Swift and Rust. The
 [decision record](../../decisions/native-apps-per-platform.md) explains the
 approach.

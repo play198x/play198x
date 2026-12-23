@@ -20,7 +20,7 @@ pub fn open(bytes: Vec<u8>, name: &str, sample_rate: u32) -> Result<Opened, Stri
     let entries = container.entries().map_err(message)?;
     let [entry] = entries.as_slice() else {
         return Err(format!(
-            "This holds {} files. The app can't list them yet.",
+            "This holds {} files. Play198x can't list them yet.",
             entries.len()
         ));
     };
@@ -29,7 +29,7 @@ pub fn open(bytes: Vec<u8>, name: &str, sample_rate: u32) -> Result<Opened, Stri
         Some((Format::ProTracker, _)) => {}
         Some((format, _)) => {
             return Err(format!(
-                "This is a {format:?} file. The app plays only MODs so far."
+                "This is a {format:?} file. Play198x plays only MODs so far."
             ));
         }
         None => return Err("Play198x doesn't recognise this file.".to_owned()),
