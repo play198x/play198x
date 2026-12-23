@@ -15,7 +15,8 @@ permissions:
 jobs:
   mac:
     name: Build and test
-    runs-on: macos-15
+    # Intel runners are far easier to get. Development covers Apple silicon.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
