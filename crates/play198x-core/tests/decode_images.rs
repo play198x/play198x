@@ -268,6 +268,19 @@ fn an_ilbm_pixel_shape_follows_its_camg_hires_bit() {
 }
 
 #[test]
+fn an_interlaced_ilbm_has_pixels_half_as_tall() {
+    use format198x_commodore_amiga_ilbm::{CAMG_HIRES, CAMG_LACE, Compression};
+    let aspect = |camg| {
+        let bytes = synthetic_ilbm(32, 16, camg, Compression::None);
+        image(&bytes, Format::Ilbm).unwrap().pixel_aspect
+    };
+
+    // 320 by 512 and 640 by 512 both fill the screen that 320 by 256 does.
+    assert_eq!(aspect(CAMG_LACE), (2, 1));
+    assert_eq!(aspect(CAMG_HIRES | CAMG_LACE), (1, 1));
+}
+
+#[test]
 fn the_amiga_has_no_default_palette_and_that_is_the_answer() {
     // Pinned because the shape of this fact invites a "fix". A `None` here is
     // the spec saying the machine's palette is a parametric gamut, not the

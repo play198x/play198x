@@ -11,7 +11,7 @@
 //! | SCR | `mediaspec198x`, Spectrum default interpretation | Spectrum `standard` mode |
 //! | Koala | `mediaspec198x`, C64 default interpretation | C64 `multicolour-bitmap` mode |
 //! | Art Studio | `mediaspec198x`, C64 default interpretation | C64 `hires-bitmap` mode |
-//! | ILBM | the file's own CMAP chunk, through HAM6 or Extra Half-Brite when CAMG names one | Amiga OCS lores/hires mode, per CAMG |
+//! | ILBM | the file's own CMAP chunk, through HAM6 or Extra Half-Brite when CAMG names one | Amiga OCS lores/hires mode, per CAMG, with lines half as tall when interlaced |
 //!
 //! **No palette constant appears in this module**, and none should. The
 //! Amiga is the one machine with no default table to look up, and that is not
@@ -28,6 +28,7 @@
 //! convention from one place rather than inventing a second here.
 
 use crate::{Error, probe::Format};
+use format198x_commodore_amiga_ilbm::CAMG_LACE;
 use mediaspec198x::{MachineGraphics, NamedPalette, ScreenMode};
 
 /// A decoded picture, ready to upload as a texture.
@@ -482,8 +483,19 @@ pub(crate) fn amiga_rgba(
 /// PAL against NTSC is a question about how many lines are visible, not about
 /// pixel shape — the spec gives the two the same aspect — and an ILBM states
 /// its own height, so the choice below cannot change the answer.
+///
+/// Interlace fits twice as many lines into the same screen height, so each
+/// pixel is half as tall. The spec has no interlaced modes to look up, so that
+/// halving happens here.
 pub(crate) fn amiga_pixel_aspect(camg: u32, format: Format) -> Result<(u32, u32), Error> {
-    amiga_mode(camg, format).map(pixel_aspect)
+    let (width, height) = amiga_mode(camg, format).map(pixel_aspect)?;
+    Ok(if camg & CAMG_LACE == 0 {
+        (width, height)
+    } else if height % 2 == 0 {
+        (width, height / 2)
+    } else {
+        (width * 2, height)
+    })
 }
 
 fn amiga_mode(camg: u32, format: Format) -> Result<&'static ScreenMode, Error> {
