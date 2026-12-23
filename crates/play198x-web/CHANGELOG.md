@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.3] - 2026-12-23
+
+### Changed
+
+- An `Animation` whose file sets no speed plays at 15 frames a second, rather
+  than 60. `speedSet` is still false for it.
+
+### Fixed
+
+- Animations saved by Deluxe Paint play at the speed set there.
+- Interlaced Amiga pictures report the right pixel shape. They were shown at
+  half their proper width.
+- SID tunes play with the corrected envelope timing from
+  `emu198x-mos-sid-6581` 0.11.
+
 ## [0.3.2] - 2026-11-30
 
 ### Added
