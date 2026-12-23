@@ -10,12 +10,12 @@
 mod common;
 
 use std::io::Write;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU8, NonZeroU32};
 use std::time::Duration;
 
 use common::anim::{self, Anhd, DeltaFrame, Op, delta, dlta};
 use format198x_commodore_amiga_ilbm::{self as ilbm, Compression, Ilbm};
-use play198x_core::anim::{Animation, MAX_PIXELS};
+use play198x_core::anim::{Animation, DEFAULT_JIFFIES, MAX_PIXELS};
 use play198x_core::container::Container;
 use play198x_core::decode;
 use play198x_core::probe::{self, Confidence, Format};
@@ -414,14 +414,49 @@ fn reltime_zero_everywhere_means_the_file_sets_no_speed() {
         &[delta(0, dlta(&[None])), delta(0, dlta(&[None]))],
     ));
     assert!(!a.info().speed_set);
-    assert_eq!(a.frame_jiffies(), 1, "0 is the next vertical blank");
+    assert_eq!(a.frame_jiffies(), DEFAULT_JIFFIES);
     a.set_forced_jiffies(NonZeroU32::new(3));
     assert_eq!(a.frame_jiffies(), 3);
     a.set_playing(true);
     assert!(!a.tick(JIFFY * 2).unwrap());
     assert!(a.tick(JIFFY).unwrap());
     a.set_forced_jiffies(None);
-    assert_eq!(a.frame_jiffies(), 1);
+    assert_eq!(a.frame_jiffies(), DEFAULT_JIFFIES);
+}
+
+/// Three frames as Deluxe Paint writes them: every `reltime` is 1, and `dpan`
+/// says what it likes.
+fn deluxe_paint(dpan: &[u8]) -> Animation {
+    let mut initial = mono();
+    initial.extend(anim::chunk(b"DPAN", dpan));
+    let size = u32::try_from(initial.len() - 8).unwrap();
+    initial[4..8].copy_from_slice(&size.to_be_bytes());
+    let deltas = [delta(1, dlta(&[None])), delta(1, dlta(&[None]))];
+    open(anim::anim(&initial, &deltas))
+}
+
+#[test]
+fn deluxe_paints_rate_replaces_its_reltimes() {
+    // Version 3, two frames, 25 a second: not a whole number of jiffies.
+    let mut a = deluxe_paint(&[0, 3, 0, 2, 25, 0, 0, 0]);
+    assert!(a.info().speed_set);
+    assert_eq!(a.rate().map(NonZeroU8::get), Some(25));
+    assert_eq!(a.frame_jiffies(), 2);
+    a.set_playing(true);
+    assert!(!a.tick(Duration::from_millis(39)).unwrap());
+    assert!(a.tick(Duration::from_millis(1)).unwrap());
+    a.set_forced_jiffies(NonZeroU32::new(6));
+    assert!(!a.tick(Duration::from_millis(99)).unwrap(), "forced wins");
+    assert!(a.tick(Duration::from_millis(1)).unwrap());
+}
+
+#[test]
+fn deluxe_paint_without_a_rate_sets_no_speed() {
+    for dpan in [&[0, 3, 0, 2, 0, 0, 0, 0][..], &[0, 3], &[]] {
+        let a = deluxe_paint(dpan);
+        assert!(!a.info().speed_set, "{dpan:?}");
+        assert_eq!((a.rate(), a.frame_jiffies()), (None, DEFAULT_JIFFIES));
+    }
 }
 
 #[test]

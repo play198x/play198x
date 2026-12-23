@@ -11,7 +11,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use play198x_core::anim::Animation;
+use play198x_core::anim::{Animation, DEFAULT_JIFFIES};
 use play198x_core::decode::Image;
 use play198x_core::engine::{Engine, note};
 use play198x_core::metadata::ModuleMeta;
@@ -87,6 +87,7 @@ pub struct AnimationState {
     frame: u32,
     playing: bool,
     speed_set: bool,
+    rate: u32,
 }
 
 /// At most one is set.
@@ -505,6 +506,11 @@ pub unsafe extern "C" fn p198_animation_state(animation: *const Animation) -> An
         frame: count(animation.frame_index()),
         playing: animation.is_playing(),
         speed_set: animation.info().speed_set,
+        rate: match animation.rate() {
+            Some(rate) => rate.get().into(),
+            None if animation.info().speed_set => 0,
+            None => 60 / DEFAULT_JIFFIES,
+        },
     }
 }
 

@@ -100,7 +100,8 @@ private struct FilmControls: View {
             .toggleStyle(.button)
             .help(player.isLooping ? "Stop at the end" : "Play again from the start at the end")
         Picker("Speed", selection: $player.jiffies) {
-            Text(player.setsSpeed ? "File's Speed" : "Not Set (60 fps)").tag(0)
+            Text((player.setsSpeed ? "File's Speed" : "Not Set") + (player.rate > 0 ? " (\(player.rate) fps)" : ""))
+                    .tag(0)
             Divider()
             ForEach(Self.speeds, id: \.1) { rate, jiffies in Text("\(rate) fps").tag(jiffies) }
         }

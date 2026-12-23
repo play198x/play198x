@@ -8,6 +8,8 @@ final class FilmPlayer {
     let frames: Int
     /// Whether the file says how fast it plays.
     let setsSpeed: Bool
+    /// Frames a second, or 0 when the file times each frame.
+    let rate: Int
     /// `nil` only if the first frame can't be drawn.
     private(set) var picture: Picture?
     private(set) var frame = 0
@@ -22,6 +24,7 @@ final class FilmPlayer {
         let state = film.state
         frames = Int(state.frames)
         setsSpeed = state.speed_set
+        rate = Int(state.rate)
         picture = try? film.picture()
     }
 

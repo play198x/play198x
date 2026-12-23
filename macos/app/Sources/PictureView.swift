@@ -48,7 +48,7 @@ struct PictureDetails: View {
                 LabeledContent("Palette", value: "\(picture.palette.count) colours")
                 if let film {
                     LabeledContent("Frames", value: "\(film.frames)")
-                    LabeledContent("Speed", value: film.setsSpeed ? "Set by the file" : "Not set by the file")
+                    LabeledContent("Speed", value: speed(of: film))
                 }
             } header: {
                 Text("Details")
@@ -67,6 +67,11 @@ struct PictureDetails: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func speed(of film: FilmPlayer) -> String {
+        guard film.setsSpeed else { return "Not set by the file" }
+        return film.rate > 0 ? "\(film.rate) frames a second" : "Set for each frame"
     }
 
     private var shape: String? {

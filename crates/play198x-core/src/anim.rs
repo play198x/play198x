@@ -42,13 +42,22 @@
 //! A delta frame's `reltime` is the time in jiffies (1/60 s) between showing
 //! the previous frame and showing this one. So the frame on screen is held
 //! for the next frame's `reltime`, and the last frame for the final interval.
-//! A `reltime` of 0 is one jiffy, the next vertical blank. When every delta
-//! says 0 the file does not set its own speed — on the measured disks the
-//! speed came from the player's command line — so
-//! [`AnimationInfo::speed_set`] is false and a caller can force a duration
-//! with [`Animation::set_forced_jiffies`].
+//! A `reltime` of 0 among others is one jiffy, the next vertical blank.
+//!
+//! Deluxe Paint works differently. It writes 1 as every `reltime`, whatever
+//! the speed, and keeps the real one as frames a second in the fifth byte of
+//! a `DPAN` chunk in the initial frame. Commodore's published `DPAN` layout
+//! calls that byte unused, but later software names it `fps`, and 584 of the
+//! 664 measured files with a `DPAN` set it. [`Animation::rate`] reports it,
+//! and it replaces every `reltime`.
+//!
+//! When every `reltime` is 0, or there is a `DPAN` with no rate, the file does
+//! not say how fast it plays: on the measured disks the speed came from the
+//! player's command line. [`AnimationInfo::speed_set`] is then false, frames
+//! last [`DEFAULT_JIFFIES`], and a caller can force another duration with
+//! [`Animation::set_forced_jiffies`].
 
-use std::num::NonZeroU32;
+use std::num::{NonZeroU8, NonZeroU32};
 use std::ops::Range;
 use std::time::Duration;
 
@@ -62,6 +71,10 @@ use crate::{Error, probe::Format};
 /// [`Animation::restart`] holds one more planar frame (1 MiB) while it
 /// decodes the initial frame again.
 pub const MAX_PIXELS: u32 = 1_048_576;
+
+/// How long a frame lasts when the file does not say: 15 frames a second, the
+/// speed the scripts on the measured disks asked their players for most often.
+pub const DEFAULT_JIFFIES: u32 = 4;
 
 const FORMAT: Format = Format::Anim;
 
@@ -86,9 +99,9 @@ pub struct AnimationInfo {
     /// The CAMG viewmode word of the initial frame.
     pub camg: u32,
     /// Whether the file sets its own speed: false when every delta frame's
-    /// `reltime` is 0, which the file then plays at one jiffy per frame
-    /// unless [`Animation::set_forced_jiffies`] says otherwise. True for an
-    /// animation with no deltas.
+    /// `reltime` is 0, or when Deluxe Paint wrote it without a rate. Frames
+    /// then last [`DEFAULT_JIFFIES`] unless [`Animation::set_forced_jiffies`]
+    /// says otherwise. True for an animation with no deltas.
     pub speed_set: bool,
 }
 
@@ -114,6 +127,7 @@ pub struct Animation {
     chunky: Vec<u8>,
     rgba: Vec<u8>,
     index: usize,
+    rate: Option<NonZeroU8>,
     forced: Option<NonZeroU32>,
     playing: bool,
     looping: bool,
@@ -136,6 +150,13 @@ impl Animation {
         let layout = parse(&bytes)?;
         let first = ilbm::decode_planar(&bytes[layout.initial.clone()])
             .map_err(|err| refuse(format!("initial frame: {err}")))?;
+        // `FORM`, its length and `ILBM` come before the first chunk.
+        let dpan = chunks(&bytes, layout.initial.start + 12..layout.initial.end)?
+            .into_iter()
+            .find(|chunk| &chunk.id == b"DPAN")
+            .map(|chunk| bytes[chunk.payload].get(4).copied().unwrap_or(0));
+        let rate = dpan.and_then(NonZeroU8::new);
+        let timed = dpan.is_none() && layout.deltas.iter().any(|delta| delta.reltime != 0);
         let info = AnimationInfo {
             width: u32::from(first.width()),
             height: u32::from(first.height()),
@@ -143,7 +164,7 @@ impl Animation {
             frames: layout.deltas.len() + 1,
             pixel_aspect: amiga_pixel_aspect(first.camg(), FORMAT)?,
             camg: first.camg(),
-            speed_set: layout.deltas.is_empty() || layout.deltas.iter().any(|d| d.reltime != 0),
+            speed_set: layout.deltas.is_empty() || rate.is_some() || timed,
         };
         let initial_palette = first.palette().to_vec();
 
@@ -171,6 +192,7 @@ impl Animation {
             chunky: Vec::new(),
             rgba: Vec::new(),
             index: 0,
+            rate,
             forced: None,
             playing: false,
             looping: false,
@@ -210,13 +232,28 @@ impl Animation {
         self.index + 1 >= self.info.frames
     }
 
+    /// The frames a second Deluxe Paint recorded for the whole file, if any.
+    #[must_use]
+    pub fn rate(&self) -> Option<NonZeroU8> {
+        self.rate
+    }
+
     /// How long the frame on screen is held, in jiffies (1/60 s): the forced
-    /// duration if one is set, otherwise the next frame's `reltime` (the
-    /// final interval for the last frame), with 0 read as 1.
+    /// duration if one is set, otherwise the file's [`Self::rate`] to the
+    /// nearest whole jiffy, otherwise the next frame's `reltime` (the final
+    /// interval for the last frame) with 0 read as 1, or [`DEFAULT_JIFFIES`]
+    /// if the file sets no speed. [`Self::tick`] keeps to a rate exactly.
     #[must_use]
     pub fn frame_jiffies(&self) -> u32 {
         if let Some(forced) = self.forced {
             return forced.get();
+        }
+        if let Some(rate) = self.rate {
+            let rate = u32::from(rate.get());
+            return ((60 + rate / 2) / rate).max(1);
+        }
+        if !self.info.speed_set {
+            return DEFAULT_JIFFIES;
         }
         let next = self
             .deltas
@@ -376,7 +413,10 @@ impl Animation {
                 self.elapsed = 0;
                 return Ok(changed);
             }
-            let due = u128::from(self.frame_jiffies()) * NANOS_PER_SECOND;
+            let due = match (self.forced, self.rate) {
+                (None, Some(rate)) => 60 * NANOS_PER_SECOND / u128::from(rate.get()),
+                _ => u128::from(self.frame_jiffies()) * NANOS_PER_SECOND,
+            };
             if self.elapsed < due {
                 return Ok(changed);
             }
