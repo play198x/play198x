@@ -6,5 +6,8 @@
 	<true/>
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!-- Only for asking the website which version is newest. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
 </dict>
 </plist>
