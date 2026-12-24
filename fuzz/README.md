@@ -7,7 +7,7 @@ The fuzz crate builds the core with both optional players, `ay` and `sid`, on. E
 | Target | What it reads |
 |---|---|
 | `probe` | `probe::identify`: naming a format from its bytes. |
-| `container` | `Container::from_bytes`, then `entries` and `read` on up to 16 entries and on names that are not there: plain bytes, ZIP archives, Amiga ADF disk images, and PowerPacked entries decrunched on the way out. |
+| `container` | `Container::from_bytes`, then `entries` and `read` on up to 16 entries and on names that are not there: plain bytes, ZIP and LHA archives, Amiga ADF disk images, and PowerPacked entries decrunched on the way out. |
 | `container-open` | The same walk from a path, through `Container::open`. Each run rewrites one temporary file per fuzzing process. |
 | `image` | `decode::image` for every format, including the refusals for formats that are not pictures, and `metadata::image_meta`. |
 | `module` | `decode::module`, `metadata::module_meta` (which times the whole song), and the engine: about 50 ticks of `render`, then a few ticks from each order through `seek_order`, then paused. |

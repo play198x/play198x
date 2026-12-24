@@ -518,3 +518,87 @@ fn from_bytes_of_a_damaged_archive_is_a_typed_error_rather_than_a_panic() {
         other => panic!("expected Container, got {other:?}"),
     }
 }
+
+// ---------------------------------------------------------------------------
+// LHA archives. `format198x-lha` tests its own reading and unpacking; these
+// check that one behaves like every other container.
+// ---------------------------------------------------------------------------
+
+/// `Tunes/a.mod`, packed with `-lh5-` under a level 1 header: three lots of
+/// "copper and blitter, copper and blitter".
+const PACKED: &[u8] = &[
+    0x1E, 0x6A, 0x2D, 0x6C, 0x68, 0x35, 0x2D, 0x2E, 0x00, 0x00, 0x00, 0x72, 0x00, 0x00, 0x00, 0x5C,
+    0x64, 0xC7, 0x16, 0x20, 0x01, 0x05, 0x61, 0x2E, 0x6D, 0x6F, 0x64, 0x09, 0x82, 0x41, 0x09, 0x00,
+    0x02, 0x54, 0x75, 0x6E, 0x65, 0x73, 0xFF, 0x00, 0x00, 0x00, 0x17, 0x42, 0x6E, 0x6D, 0x4E, 0x28,
+    0x33, 0x48, 0x68, 0x81, 0x57, 0xC0, 0x41, 0x1F, 0xCC, 0x6A, 0x86, 0xD4, 0x27, 0xDC, 0x00, 0x01,
+    0x3B, 0x9A, 0xA8, 0x23, 0x3F, 0xE0, 0xD7, 0xBA, 0x94, 0x1C, 0x06, 0x36, 0x1B, 0x94,
+];
+
+/// An empty file, or a folder, under a level 0 header that states `size`.
+fn lha_member(method: &[u8; 5], name: &[u8], size: u32) -> Vec<u8> {
+    let mut header = method.to_vec();
+    header.extend([0; 4]);
+    header.extend(size.to_le_bytes());
+    header.extend([0; 4]);
+    header.extend([0x20, 0, name.len() as u8]);
+    header.extend(name);
+    header.extend([0, 0]);
+    let sum = header.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+    [vec![header.len() as u8, sum], header].concat()
+}
+
+#[test]
+fn an_lha_archive_lists_and_reads_its_files_from_disk_or_memory() {
+    let bytes = [
+        lha_member(b"-lhd-", b"Tunes\\", 0),
+        PACKED.to_vec(),
+        lha_member(b"-lh0-", b"gr\xFCn", 0),
+        vec![0],
+    ]
+    .concat();
+    let file = write_temp("collection.bin", &bytes);
+    for c in [
+        Container::open(&file).unwrap(),
+        Container::from_bytes(bytes, "collection.bin").unwrap(),
+    ] {
+        assert!(matches!(c, Container::Lha(_)));
+        let entries = c.entries().unwrap();
+        let names: Vec<_> = entries.iter().map(|e| (e.path.as_str(), e.len)).collect();
+        // The folder isn't listed, and an Amiga's name keeps its accent.
+        assert_eq!(names, [("Tunes/a.mod", 114), ("gr\u{FC}n", 0)]);
+        assert_eq!(
+            c.read("Tunes/a.mod").unwrap(),
+            b"copper and blitter, copper and blitter".repeat(3)
+        );
+        assert_eq!(c.read("gr\u{FC}n").unwrap(), b"");
+        assert!(matches!(c.read("Tunes/"), Err(Error::NoSuchEntry { .. })));
+        assert!(matches!(c.read("b.mod"), Err(Error::NoSuchEntry { .. })));
+    }
+}
+
+#[test]
+fn an_lha_file_that_cannot_be_unpacked_says_why() {
+    let read = |bytes: Vec<u8>, name: &str| {
+        let c = Container::from_bytes(bytes, "a.lha").unwrap();
+        c.read(name).unwrap_err()
+    };
+    let huge = read(lha_member(b"-lh5-", b"huge", u32::MAX), "huge");
+    assert!(matches!(huge, Error::TooLarge { len, .. } if len == u64::from(u32::MAX)));
+
+    let other = read(lha_member(b"-lzs-", b"old", 0), "old").to_string();
+    assert!(
+        other.contains("`old`") && other.contains("-lzs-"),
+        "{other}"
+    );
+
+    let mut damaged = PACKED.to_vec();
+    *damaged.last_mut().unwrap() ^= 0x40;
+    let damaged = read(damaged, "Tunes/a.mod").to_string();
+    assert!(damaged.contains("damaged"), "{damaged}");
+}
+
+#[test]
+fn a_damaged_lha_archive_is_a_typed_error() {
+    let error = Container::from_bytes(PACKED[..60].to_vec(), "cut.lha").unwrap_err();
+    assert!(matches!(error, Error::Container { .. }), "{error:?}");
+}

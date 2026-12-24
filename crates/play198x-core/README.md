@@ -12,8 +12,8 @@ directly.
 
 ## What it does
 
-- **Opens three container shapes** — a plain file, a ZIP archive, and an Amiga
-  ADF disk image — behind one interface, so the rest of the crate never cares
+- **Opens four container shapes** — a plain file, a ZIP or LHA archive, and an
+  Amiga ADF disk image — behind one interface, so the rest of the crate never cares
   where bytes came from.
 - **Identifies a format from its bytes**, never from the file extension, and
   says how confident it is. A 6912-byte file is only *probably* a Spectrum

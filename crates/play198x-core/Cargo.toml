@@ -48,6 +48,9 @@ emu198x-mos-sid-6581 = { version = "0.11", optional = true }
 # releases fold both into "corrupt", which is the mistake this task exists to
 # avoid making downstream.
 format198x-commodore-amiga-adf = "0.3.14"
+# LHA archives, the usual packing for files passed round on the Amiga and the
+# Atari ST.
+format198x-lha = "0.1.0"
 # PowerPacked files decrunch on the way out of `read`, whatever container they
 # arrived in, so the dependency belongs to the container layer rather than the
 # decoders.

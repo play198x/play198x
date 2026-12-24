@@ -1,6 +1,6 @@
 import Foundation
 
-/// A ZIP or disk image with several files in it.
+/// An archive or disk image with several files in it.
 ///
 /// Sendable because the bridge's archive calls are safe from any thread.
 final class Archive: @unchecked Sendable {

@@ -1,13 +1,14 @@
 //! Open a path, enumerate its entries, and read one back.
 //!
-//! A plain file, a ZIP archive and an Amiga ADF disk image all present the same
-//! way, so probing and decoding take one code path regardless of where the
+//! A plain file, a ZIP or LHA archive and an Amiga ADF disk image all present the
+//! same way, so probing and decoding take one code path regardless of where the
 //! bytes came from.
 
 use std::io::{Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 
 use format198x_commodore_amiga_adf::{Disk, EntryKind};
+use format198x_lha::Archive as Lha;
 
 use crate::Error;
 
@@ -39,15 +40,16 @@ const MAX_ENTRY_LEN: u64 = 16 * 1024 * 1024;
 /// cap still opens even when stored uncompressed.
 const MAX_ARCHIVE_LEN: u64 = 64 * 1024 * 1024;
 
-/// How many bytes `open` looks at to tell one container shape from another.
-const SIGNATURE_LEN: usize = 4;
+/// How many bytes `open` looks at to tell one container shape from another. An
+/// LHA header needs the most: its last telling byte is the 21st.
+const SIGNATURE_LEN: usize = 21;
 
 /// A double-density Amiga floppy image: 1,760 blocks of 512 bytes.
 ///
 /// An ADF has no magic number of its own — the bytes at offset 0 are the boot
 /// block, which a non-DOS disk fills with whatever it likes — so the length is
 /// the identifying signal. That is why `open` needs the file's size as well as
-/// its first four bytes.
+/// its first few bytes.
 const ADF_DD_LEN: u64 = 901_120;
 
 /// A double-density image that goes on to 82 cylinders, as many magazine disks
@@ -111,6 +113,8 @@ pub enum Container {
     /// call rather than held, so `read` needs only `&self` and no interior
     /// mutability — the access pattern is a handful of entries, not a stream.
     Zip(Vec<u8>),
+    /// A whole LHA archive, in memory, for the same reason as `Zip`.
+    Lha(Vec<u8>),
     /// A whole Amiga disk image, in memory. Held as bytes rather than as a
     /// `Disk` for the same reason as `Zip`: a `Disk` borrows the image, so
     /// storing one would make the container self-referential to buy nothing —
@@ -128,7 +132,7 @@ impl Container {
 
         // Sniff before loading. A plain file is read on demand, so pulling a
         // whole disk image into memory only to throw it away would be a cost
-        // paid on every thumbnail. Two cheap signals answer it: the first four
+        // paid on every thumbnail. Two cheap signals answer it: the first few
         // bytes, and the length — which an ADF is identified by, having no
         // magic number of its own.
         let metadata = file.metadata()?;
@@ -155,6 +159,11 @@ impl Container {
                 let bytes = whole(&mut file, path, len)?;
                 archive(&bytes)?;
                 Ok(Self::Zip(bytes))
+            }
+            Sniffed::Lha => {
+                let bytes = whole(&mut file, path, len)?;
+                Lha::parse(&bytes).map_err(from_lha)?;
+                Ok(Self::Lha(bytes))
             }
             // The reader has an Amiga disk image; say so, rather than let it
             // reach the ADF crate and come back as a complaint about size.
@@ -206,6 +215,10 @@ impl Container {
                 archive(&bytes)?;
                 Ok(Self::Zip(bytes))
             }
+            Sniffed::Lha => {
+                Lha::parse(&bytes).map_err(from_lha)?;
+                Ok(Self::Lha(bytes))
+            }
             Sniffed::AdfHd => Err(hd_adf_unsupported()),
             Sniffed::Adf => {
                 Disk::open(&bytes).map_err(from_adf)?;
@@ -251,6 +264,16 @@ impl Container {
                 }
                 Ok(entries)
             }
+            Self::Lha(bytes) => Ok(Lha::parse(bytes)
+                .map_err(from_lha)?
+                .members
+                .iter()
+                .filter(|member| !member.is_folder())
+                .map(|member| Entry {
+                    path: latin_1(&member.path),
+                    len: member.size,
+                })
+                .collect()),
             Self::Adf(bytes) => {
                 let disk = Disk::open(bytes).map_err(from_adf)?;
                 let mut entries = Vec::new();
@@ -359,6 +382,22 @@ impl Container {
                     return Err(too_large(entry, actual, MAX_ENTRY_LEN));
                 }
                 Ok(out)
+            }
+            Self::Lha(bytes) => {
+                let archive = Lha::parse(bytes).map_err(from_lha)?;
+                let member = archive
+                    .members
+                    .iter()
+                    .find(|member| !member.is_folder() && latin_1(&member.path) == entry)
+                    .ok_or_else(|| missing(entry))?;
+                if member.size > MAX_ENTRY_LEN {
+                    return Err(too_large(entry, member.size, MAX_ENTRY_LEN));
+                }
+                member
+                    .unpack(MAX_ENTRY_LEN as usize)
+                    .map_err(|err| Error::Container {
+                        what: format!("entry `{entry}` could not be unpacked: {err}"),
+                    })
             }
             Self::Adf(bytes) => {
                 let disk = Disk::open(bytes).map_err(from_adf)?;
@@ -473,6 +512,19 @@ fn from_adf(err: format198x_commodore_amiga_adf::Error) -> Error {
     }
 }
 
+fn from_lha(err: format198x_lha::Error) -> Error {
+    Error::Container {
+        what: err.to_string(),
+    }
+}
+
+/// LHA names don't say which character set they use. Amiga names are Latin-1,
+/// and reading any other as Latin-1 still gives every byte its own character,
+/// so two different names never turn into the same one.
+fn latin_1(name: &[u8]) -> String {
+    name.iter().map(|&byte| char::from(byte)).collect()
+}
+
 /// Split an entry path into its directory and its leaf name. An entry at the
 /// root has an empty directory, which is what `Disk::list` wants for it.
 fn split(entry: &str) -> (&str, &str) {
@@ -496,8 +548,8 @@ fn join(dir: &str, name: &str) -> String {
 /// different starting points. `open` reads only [`SIGNATURE_LEN`] bytes off
 /// the front of the file before it decides whether to load the rest;
 /// `from_bytes` already holds the whole thing and passes it through
-/// unsliced. Either works, because [`is_zip`] only ever looks at the first
-/// four bytes regardless of how much more is behind them.
+/// unsliced. Either works, because nothing here looks further than
+/// [`SIGNATURE_LEN`] bytes, however much more is behind them.
 ///
 /// Known gap, deliberately left: a self-extracting archive begins with an
 /// executable stub, so these four bytes send it down the plain-file path
@@ -507,6 +559,7 @@ fn join(dir: &str, name: &str) -> String {
 /// rather than a fix, and belongs beside `probe`.
 enum Sniffed {
     Zip,
+    Lha,
     /// A high-density Amiga disk image: real media this crate cannot yet
     /// read. A typed error, not a variant — see [`hd_adf_unsupported`].
     AdfHd,
@@ -517,6 +570,8 @@ enum Sniffed {
 fn sniff(signature: &[u8], len: u64) -> Sniffed {
     if is_zip(signature) {
         Sniffed::Zip
+    } else if format198x_lha::is_lha(signature) {
+        Sniffed::Lha
     } else if len == ADF_HD_LEN {
         Sniffed::AdfHd
     } else if len == ADF_DD_LEN || len == ADF_DD_82_LEN {

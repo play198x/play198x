@@ -105,6 +105,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "965fe70853b9a857e4c6348e78e04e2dee23b99f234a49a252f4eb0a1145a176"
 
 [[package]]
+name = "format198x-lha"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b63ce5b13a579ad48126cb6fdd8638b5b8b1efcad1c33502156828e721a4b6c"
+
+[[package]]
 name = "format198x-sinclair-zx-spectrum-scr"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -197,6 +203,7 @@ dependencies = [
  "format198x-commodore-amiga-powerpacker",
  "format198x-commodore-c64-art-studio",
  "format198x-commodore-c64-koala",
+ "format198x-lha",
  "format198x-sinclair-zx-spectrum-scr",
  "mediaspec198x",
  "zip",

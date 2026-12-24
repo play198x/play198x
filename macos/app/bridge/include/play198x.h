@@ -10,7 +10,7 @@ typedef struct P198Tune P198Tune;
 typedef struct P198Picture P198Picture;
 /// Only one thread at a time may use an animation.
 typedef struct P198Animation P198Animation;
-/// A ZIP or disk image with several files in it.
+/// An archive or disk image with several files in it.
 typedef struct P198Archive P198Archive;
 
 /// What a file turned out to be: one is set, or neither if it did not open.
