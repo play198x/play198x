@@ -8,7 +8,7 @@ final class PictureTests: XCTestCase {
         + Data(repeating: 0b0100_1111, count: 768)
 
     /// `COLOR0` blue and `COLOR1` yellow, one plane, 16 by 2.
-    private static func ilbm(viewMode: UInt32) -> Data {
+    private static func ilbm(viewMode: UInt32, extra: [UInt8] = []) -> Data {
         func chunk(_ name: String, _ body: [UInt8]) -> [UInt8] {
             Array(name.utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian, Array.init) + body
         }
@@ -17,7 +17,7 @@ final class PictureTests: XCTestCase {
             + chunk("BMHD", [0, 16, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 10, 11, 1, 64, 1, 0])
             + chunk("CMAP", [0, 0, 255, 255, 255, 0])
             + chunk("CAMG", withUnsafeBytes(of: viewMode.bigEndian, Array.init))
-            + chunk("BODY", [0xF0, 0x00, 0x00, 0x0F])
+            + extra + chunk("BODY", [0xF0, 0x00, 0x00, 0x0F])
         return Data(chunk("FORM", body))
     }
 
@@ -54,6 +54,56 @@ final class PictureTests: XCTestCase {
         let ilbm = try Self.open(Self.ilbm(viewMode: 0))
         XCTAssertFalse(ilbm.isGuess)
         XCTAssertEqual(ilbm.palette, [.init(red: 0, green: 0, blue: 255), .init(red: 255, green: 255, blue: 0)])
+    }
+
+    /// The same screen with its first cell flashing.
+    private static let flashing: Data = {
+        var data = screen
+        data[6_144] |= 0x80
+        return data
+    }()
+
+    @MainActor func testFlashingStartsByItselfUnlessMotionIsReduced() throws {
+        XCTAssertNil(try Self.open(Self.screen).motion)
+        let picture = try Self.open(Self.flashing)
+        let still = try Self.bytes(picture.image)
+
+        let calm = MotionPlayer(picture: picture)
+        calm.start(reducingMotion: true)
+        XCTAssertFalse(calm.isMoving)
+
+        let player = MotionPlayer(picture: picture)
+        player.start(reducingMotion: false)
+        XCTAssertTrue(player.isMoving)
+        let now = Date()
+        for tenth in 0...4 { player.tick(at: now + Double(tenth) / 10) }
+        let moved = try Self.bytes(player.picture.image)
+        XCTAssertEqual(moved[0..<4], still[4 * 10..<4 * 11], "blue and white have swapped")
+        XCTAssertEqual(moved[(8 * 4)...].prefix(31 * 32), still[(8 * 4)...].prefix(31 * 32))
+
+        player.isMoving = false
+        XCTAssertEqual(try Self.bytes(player.picture.image), still)
+        player.tick(at: now + 10)
+        XCTAssertEqual(try Self.bytes(player.picture.image), still)
+    }
+
+    @MainActor func testCyclingWaitsToBeAsked() throws {
+        // Blue and yellow change places 60 times a second.
+        let range: [UInt8] = Array("CRNG".utf8) + [0, 0, 0, 8, 0, 0, 0x40, 0, 0, 1, 0, 1]
+        let picture = try Self.open(Self.ilbm(viewMode: 0, extra: range))
+        XCTAssertEqual(picture.motion?.ranges, 1)
+        let player = MotionPlayer(picture: picture)
+        player.start(reducingMotion: false)
+        XCTAssertFalse(player.isMoving)
+
+        player.isMoving = true
+        let now = Date()
+        player.tick(at: now)
+        player.tick(at: now + 0.02)
+        let (before, after) = (try Self.bytes(picture.image), try Self.bytes(player.picture.image))
+        XCTAssertNotEqual(before[0..<4], after[0..<4])
+        XCTAssertEqual(before[0..<4], after[4 * 4..<4 * 5])
+        XCTAssertEqual(player.picture.palette, picture.palette)
     }
 
     func testRefusesOtherFilesWithAReadableMessage() {

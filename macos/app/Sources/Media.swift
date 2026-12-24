@@ -38,8 +38,7 @@ enum Media: Sendable {
         if let animation = file.animation { return .film(Film(handle: animation)) }
         if let archive = file.archive { return .archive(Archive(handle: archive)) }
         if let picture = file.picture {
-            defer { p198_picture_free(picture) }
-            return .picture(try Picture(info: p198_picture_info(picture)))
+            return .picture(try Picture(handle: picture))
         }
         throw OpenError(cString: error)
     }

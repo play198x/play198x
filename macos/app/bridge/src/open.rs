@@ -6,6 +6,7 @@ use std::ffi::CStr;
 use play198x_core::anim::Animation;
 use play198x_core::container::{Container, Entry};
 use play198x_core::decode::Image;
+use play198x_core::motion::Motion;
 use play198x_core::probe::{Confidence, Format, identify};
 use play198x_core::{Error, decode};
 
@@ -15,6 +16,7 @@ pub enum Opened {
     Tune(Box<Song>),
     Picture {
         image: Image,
+        motion: Option<Motion>,
         format: &'static CStr,
         /// The file has no signature, so this is a guess from its size.
         probable: bool,
@@ -136,6 +138,7 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
         }
         _ if opens(format, bytes) => Ok(Opened::Picture {
             image: decode::image(bytes, format).map_err(message)?,
+            motion: Motion::open(bytes, format).map_err(message)?,
             format: name(format),
             probable: confidence == Confidence::Probable,
         }),

@@ -3,11 +3,50 @@ import SwiftUI
 struct PictureView: View {
     let picture: Picture
     let fileName: String
+    @State private var player: MotionPlayer
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(picture: Picture, fileName: String) {
+        self.picture = picture
+        self.fileName = fileName
+        _player = State(initialValue: MotionPlayer(picture: picture))
+    }
 
     var body: some View {
-        PictureCanvas(picture: picture)
-            .accessibilityLabel(fileName)
-            .details { PictureDetails(picture: picture) }
+        VStack(spacing: 0) {
+            PictureCanvas(picture: player.picture).accessibilityLabel(fileName)
+            if let motion = player.motion {
+                Divider()
+                MotionControl(player: player, motion: motion).padding(10)
+            }
+        }
+        .task(id: player.isMoving) {
+            // Colours cycle up to 60 times a second. Flashing is far slower.
+            let interval = player.motion?.cycles == true ? 1.0 / 60 : 1.0 / 20
+            while player.isMoving, !Task.isCancelled {
+                player.tick(at: .now)
+                try? await Task.sleep(for: .seconds(interval))
+            }
+        }
+        .details { PictureDetails(picture: picture) }
+        .onAppear { player.start(reducingMotion: reduceMotion) }
+        .onDisappear { player.isMoving = false }
+    }
+}
+
+private struct MotionControl: View {
+    @Bindable var player: MotionPlayer
+    let motion: PictureMotion
+
+    var body: some View {
+        Toggle(isOn: $player.isMoving) {
+            Label(
+                motion.cycles ? "Cycle Colours" : "Flash",
+                systemImage: motion.cycles ? "arrow.trianglehead.2.clockwise" : "bolt.fill")
+        }
+        .toggleStyle(.button)
+        .keyboardShortcut(.space, modifiers: [])
+        .help(player.isMoving ? "Show the picture still (Space)" : "Show the colours moving (Space)")
     }
 }
 
@@ -46,6 +85,9 @@ struct PictureDetails: View {
                 LabeledContent("Size", value: "\(picture.image.width) × \(picture.image.height)")
                 if let shape { LabeledContent("Pixels", value: shape) }
                 LabeledContent("Palette", value: "\(picture.palette.count) colours")
+                if let ranges = picture.motion?.ranges, ranges > 0 {
+                    LabeledContent("Cycling", value: ranges == 1 ? "1 range" : "\(ranges) ranges")
+                }
                 if let film {
                     LabeledContent("Frames", value: "\(film.frames)")
                     LabeledContent("Speed", value: speed(of: film))

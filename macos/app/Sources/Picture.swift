@@ -13,10 +13,20 @@ struct Picture: Sendable {
     /// The shape of one pixel. Few of these machines had square ones.
     let pixelWidth, pixelHeight: Int
     let palette: [Colour]
-    let image: CGImage
+    private(set) var image: CGImage
+    /// How it moves, if it does.
+    let motion: PictureMotion?
 
-    /// Copies everything, so the core's picture can be freed afterwards.
-    init(info: P198PictureInfo) throws {
+    /// Takes over a picture from the core, and keeps it only if it moves.
+    init(handle: OpaquePointer) throws {
+        let motion = PictureMotion(handle: handle)
+        let info = p198_picture_info(handle)
+        try self.init(info: info, motion: info.motion == P198_MOTION_NONE ? nil : motion)
+    }
+
+    /// Copies everything, so what `info` points to can change afterwards.
+    init(info: P198PictureInfo, motion: PictureMotion? = nil) throws {
+        self.motion = motion
         format = String(cString: info.format)
         isGuess = info.probable
         pixelWidth = Int(info.pixel_width)
@@ -26,6 +36,17 @@ struct Picture: Sendable {
                 red: info.palette[$0 * 3], green: info.palette[$0 * 3 + 1],
                 blue: info.palette[$0 * 3 + 2])
         }
+        image = try Self.image(info)
+    }
+
+    /// The same picture as it looks now.
+    func showing(_ info: P198PictureInfo) throws -> Picture {
+        var picture = self
+        picture.image = try Self.image(info)
+        return picture
+    }
+
+    private static func image(_ info: P198PictureInfo) throws -> CGImage {
         let (width, height) = (Int(info.width), Int(info.height))
         let pixels = Data(bytes: info.pixels, count: width * height * 4)
         guard
@@ -37,7 +58,7 @@ struct Picture: Sendable {
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { throw OpenError(message: "This picture is empty.") }
-        self.image = image
+        return image
     }
 
     /// The largest size, in points, that fits `space` with every pixel the same
