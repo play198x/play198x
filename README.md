@@ -32,8 +32,11 @@ require continuously scheduled C64 interrupt hardware, not another callable
 media routine. The [self-driven SID decision](decisions/self-driven-sid-belongs-to-a-c64-emulator.md)
 records the corpus and reference-player evidence.
 
-A native Mac app has begun in [`macos/app`](macos/app/README.md). It plays
-ProTracker modules so far. Linux and Windows get their own native apps once the
+There's a native Mac app in [`macos/app`](macos/app/README.md):
+[download 0.1.0](https://github.com/play198x/play198x/releases/tag/mac-v0.1.0),
+for Apple silicon and macOS 15 or later. It plays modules, `.ay` and SID
+tunes, shows pictures and animations, and looks inside ZIPs and Amiga disk
+images. Linux and Windows get their own native apps once the
 Mac one has settled; the
 [decision record](decisions/native-apps-per-platform.md) explains why. Each is
 deliberately thin: anything an app can do is an operation the core exposes.
