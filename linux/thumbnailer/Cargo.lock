@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "play198x-core"
-version = "0.4.12"
+version = "0.4.13"
 dependencies = [
  "format198x-commodore-amiga-adf",
  "format198x-commodore-amiga-ilbm",
