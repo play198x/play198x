@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-24
+
+### Added
+
+- `Motion` moves the colours in a picture as time passes: FLASH on a Spectrum
+  screen, and colour cycling in an Amiga ILBM.
+
 ## [0.4.1] - 2026-12-24
 
 ### Added

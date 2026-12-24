@@ -1487,3 +1487,100 @@ impl Animation {
         self.inner.palette().iter().flatten().copied().collect()
     }
 }
+
+/// The moving part of a picture: a Spectrum screen's FLASH cells, or an Amiga
+/// ILBM's cycling colours. [`decode_image`] gives the same picture still.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct Motion {
+    inner: play198x_core::motion::Motion,
+}
+
+#[wasm_bindgen]
+impl Motion {
+    /// The motion in a picture, looking as it does still, or `undefined` if
+    /// nothing in it moves. `format` is one of the names [`probe`] returns.
+    ///
+    /// # Errors
+    ///
+    /// When `format` is not a name this shell knows, or the picture does not
+    /// decode.
+    pub fn open(bytes: &[u8], format: &str) -> Result<Option<Motion>, JsError> {
+        let Some(format) = format_from_name(format) else {
+            return Err(JsError::new(&format!(
+                "`{format}` is not a format this build knows"
+            )));
+        };
+        play198x_core::motion::Motion::open(bytes, format)
+            .map(|motion| motion.map(|inner| Motion { inner }))
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// `"flash"` or `"cycle"`. A Spectrum always flashed, but Amiga paint
+    /// programs left cycling switched on in pictures that were never meant to
+    /// move, so offer that rather than start it.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn kind(&self) -> String {
+        match self.inner.kind() {
+            play198x_core::motion::MotionKind::Flash => "flash",
+            _ => "cycle",
+        }
+        .to_owned()
+    }
+
+    /// How many ranges of colours cycle. Zero for `"flash"`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn ranges(&self) -> usize {
+        self.inner.ranges()
+    }
+
+    /// Let `elapsed_ms` milliseconds pass, and return whether the picture
+    /// changed. A negative, infinite or not-a-number time counts as none.
+    ///
+    /// # Errors
+    ///
+    /// A `JsError` if the picture cannot be drawn.
+    pub fn tick(&mut self, elapsed_ms: f64) -> Result<bool, JsError> {
+        let elapsed = std::time::Duration::try_from_secs_f64(elapsed_ms / 1000.0)
+            .unwrap_or(std::time::Duration::ZERO);
+        self.inner
+            .tick(elapsed)
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// Go back to how the picture looks still, and return whether it changed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::tick`].
+    pub fn restart(&mut self) -> Result<bool, JsError> {
+        self.inner
+            .restart()
+            .map_err(|err| JsError::new(&err.to_string()))
+    }
+
+    /// Byte offset of the picture in [`wasm_memory`], laid out as
+    /// [`DecodedImage::rgba`] is. It moves when the picture changes.
+    #[wasm_bindgen(js_name = rgbaPtr)]
+    #[must_use]
+    pub fn rgba_ptr(&self) -> *const u8 {
+        self.inner.rgba().as_ptr()
+    }
+
+    /// Length of the picture in bytes: `width × height × 4`.
+    #[wasm_bindgen(js_name = rgbaLen)]
+    #[must_use]
+    pub fn rgba_len(&self) -> usize {
+        self.inner.rgba().len()
+    }
+
+    /// The picture now, copied out. A shell redrawing every frame should use
+    /// [`Self::rgba_ptr`] instead.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn rgba(&self) -> Vec<u8> {
+        self.inner.rgba().to_vec()
+    }
+}
