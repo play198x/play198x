@@ -61,10 +61,17 @@ render on the audio thread.
 The app runs in the Mac's sandbox with read-only access to the files the
 listener opens, so the system enforces rule 4 as well.
 
+It can also reach the network, for one thing only: asking the website which
+version is newest. It does that by itself only after the reader says yes, at most
+once a week, and sends nothing about them, their Mac or their files. It opens the
+download page and never installs an update itself, because an updater such as
+Sparkle would be a new dependency with its own signing key to keep safe.
+
 ## Stop and re-read this if you are about to
 
 - add a toolkit that draws its own controls
 - put format or playback logic in an app
 - add saving, exporting or converting
+- use the network for anything but the update check
 - support a macOS older than the one the checks run on
 - start the Linux or Windows app before the Mac app has settled

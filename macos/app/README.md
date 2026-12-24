@@ -49,6 +49,11 @@ certificate and has Apple notarise the result. Run it from `main`:
 - **With a version**, such as `0.1.0`, it also publishes a release tagged
   `mac-v0.1.0`. The app has its own versions, apart from the library's.
 
+Then set the new version, and the oldest macOS it runs on, in `public/mac.json` in
+the [website's repository](https://github.com/play198x/play198x.github.io). The
+download button and the app's update check both read it, so do this only once the
+download works.
+
 It needs six organisation secrets, with the names and steps in
 [Emu198x's signing guide](https://github.com/emu198x/emu198x/blob/main/.github/macos-signing.md).
 

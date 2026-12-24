@@ -58,7 +58,7 @@ codesign -dvv "$app" 2>"$work/signature"
 grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime' "$work/signature" || { echo "the app has no hardened runtime" >&2; exit 1; }
 codesign -d --entitlements - --xml "$app" >"$work/entitlements.plist" 2>/dev/null
 allowed=$(plutil -convert json -o - "$work/entitlements.plist" | jq -c 'to_entries | map(select(.value)) | map(.key) | sort')
-[[ $allowed == '["com.apple.security.app-sandbox","com.apple.security.files.user-selected.read-only"]' ]] ||
+[[ $allowed == '["com.apple.security.app-sandbox","com.apple.security.files.user-selected.read-only","com.apple.security.network.client"]' ]] ||
   { echo "unexpected permissions: $allowed" >&2; exit 1; }
 [[ $(lipo -archs "$app/Contents/MacOS/Play198x") == arm64 ]] || { echo "the app is not for Apple silicon alone" >&2; exit 1; }
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
