@@ -223,6 +223,21 @@ check in the example above: compare `view.buffer` against a fresh
 costs nothing (it is not an allocation, just a reference test) and is cheap
 enough to run on every `render` call.
 
+### Moving a picture's colours
+
+Some still pictures move: a Spectrum screen can flash, and an Amiga picture can
+cycle parts of its palette. `Motion.open(bytes, format)` returns `undefined` for
+one that doesn't. Drive it as you would an animation:
+
+```js
+const motion = Motion.open(bytes, 'ilbm');
+if (motion?.tick(elapsedMs)) draw(motion.rgba);
+```
+
+`kind` is `flash` or `cycle`. Start `flash` by itself, unless the visitor asks
+for reduced motion. Put `cycle` behind a button: many Amiga pictures have it
+switched on without meaning to move.
+
 ### Playing an animation
 
 `probe` names an Amiga ANIM `anim`. `decode_image` refuses one; open it as an
