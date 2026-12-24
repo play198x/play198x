@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.12](https://github.com/play198x/play198x/compare/play198x-core-v0.4.11...play198x-core-v0.4.12) - 2026-12-24
+
+### Added
+
+- look inside LHA archives
+
 ## [0.4.11](https://github.com/play198x/play198x/compare/play198x-core-v0.4.10...play198x-core-v0.4.11) - 2026-12-23
 
 ### Added
