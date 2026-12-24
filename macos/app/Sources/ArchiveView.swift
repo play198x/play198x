@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What is inside a ZIP or disk image, with the chosen file beside the list.
+/// What is inside an archive or disk image, with the chosen file beside the list.
 struct ArchiveView: View {
     let archive: Archive
     @State private var folders: [Archive.Folder]?

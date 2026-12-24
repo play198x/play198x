@@ -7,7 +7,7 @@ Audio (SID, AY/YM, tracker formats), images (IFF/ILBM, C64 koala/hires, Spectrum
 ## Status — the core and the web player are live
 
 `play198x-core` is the published library underneath everything else: it
-opens a retro media file from a plain path, a ZIP or an Amiga ADF, identifies
+opens a retro media file from a plain path, a ZIP, an LHA archive or an Amiga ADF, identifies
 it from its bytes, and hands back an image or something playable. Containers,
 PowerPacker decrunching, identification, image decoding, the ProTracker engine
 and ZX Spectrum `.ay` plus ROM-free callable PSID playback are all in. AY and
@@ -35,7 +35,7 @@ records the corpus and reference-player evidence.
 There's a native Mac app in [`macos/app`](macos/app/README.md):
 [download 0.1.0](https://github.com/play198x/play198x/releases/tag/mac-v0.1.0),
 for Apple silicon and macOS 15 or later. It plays modules, `.ay` and SID
-tunes, shows pictures and animations, and looks inside ZIPs and Amiga disk
+tunes, shows pictures and animations, and looks inside ZIPs, LHA archives and Amiga disk
 images. Linux and Windows get their own native apps once the
 Mac one has settled; the
 [decision record](decisions/native-apps-per-platform.md) explains why. Each is

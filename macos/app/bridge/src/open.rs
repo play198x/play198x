@@ -28,7 +28,7 @@ const MAX_DEPTH: usize = 4;
 
 /// Open `bytes`. Errors are messages for the reader.
 ///
-/// A ZIP or disk image holding one file opens as that file.
+/// An archive or disk image holding one file opens as that file.
 pub fn open(bytes: Vec<u8>, name: &str, sample_rate: u32) -> Result<Opened, String> {
     match unwrap(bytes, name)? {
         Unwrapped::File(bytes) => open_file(&bytes, sample_rate),
@@ -65,7 +65,7 @@ fn unwrap(mut bytes: Vec<u8>, name: &str) -> Result<Unwrapped, String> {
     Err("There are too many files inside one another here.".to_owned())
 }
 
-/// A ZIP or disk image with several files in it.
+/// An archive or disk image with several files in it.
 pub struct Archive {
     container: Container,
     entries: Vec<Entry>,
@@ -101,6 +101,7 @@ impl Archive {
         {
             Ok(Unwrapped::Archive(archive)) => match archive.container {
                 Container::Adf(_) => kind(Some(c"Amiga disk"), true, true),
+                Container::Lha(_) => kind(Some(c"LHA archive"), true, true),
                 _ => kind(Some(c"ZIP archive"), true, true),
             },
             Ok(Unwrapped::File(bytes)) => match identify(&bytes) {

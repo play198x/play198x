@@ -29,6 +29,18 @@ final class ArchiveTests: XCTestCase {
         return body + directory + end
     }
 
+    /// An LHA archive with its files stored unpacked, under the oldest headers.
+    private static func lha(_ files: [(String, Data)]) -> Data {
+        files.reduce(Data()) { archive, file in
+            let size = (0..<4).map { UInt8(file.1.count >> ($0 * 8) & 0xFF) }
+            let header =
+                Array("-lh0-".utf8) + size + size + [0, 0, 0, 0, 0x20, 0, UInt8(file.0.utf8.count)]
+                + Array(file.0.utf8)
+            let sum = header.reduce(UInt8(0), &+)
+            return archive + [UInt8(header.count), sum] + header + file.1
+        }
+    }
+
     private static let screen = Data(count: 6_912)
     private static let text = Data("hello".utf8)
 
@@ -64,6 +76,19 @@ final class ArchiveTests: XCTestCase {
                 XCTFail("\(item.name): \(result)")
             }
         }
+    }
+
+    func testLooksInsideLHAArchives() async throws {
+        let lha = Self.lha([("Art/a.scr", Self.screen), ("tune", TuneTests.module())])
+        let folders = await (try Self.open(lha)).contents()
+        XCTAssertEqual(folders.map(\.path), ["Art", ""])
+        XCTAssertEqual(
+            folders.flatMap { $0.items.map(\.kind) }, ["ZX Spectrum screen", "ProTracker module"])
+
+        // One inside a ZIP is listed the same way, under its own name.
+        let outer = Self.zip([("read.me", Self.text), ("in.lha", lha)])
+        let nested = await (try Self.open(outer)).contents()
+        XCTAssertEqual(nested.map(\.path), ["", "in.lha/Art", "in.lha"])
     }
 
     func testOneFileOpensAsItself() throws {

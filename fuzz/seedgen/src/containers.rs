@@ -1,5 +1,5 @@
-//! The three container shapes around the format seeds: plain bytes, ZIP
-//! archives written by `zip`, and Amiga disk images written by the ADF
+//! The container shapes around the format seeds: plain bytes, ZIP archives
+//! written by `zip`, one small LHA archive, and Amiga disk images written by the ADF
 //! crate's volume builder. PowerPacked entries are crunched here, by hand,
 //! from the PP20 bitstream the decruncher reads.
 
@@ -66,6 +66,7 @@ pub fn all(seeds: &mut Seeds, media: &Media) {
             ),
         ),
         item("zip-empty", zip(zip::CompressionMethod::Stored, &[])),
+        item("lha-packed", LHA.to_vec()),
         // ADF: both filesystems, files in the root and a directory down.
         item(
             "adf-ofs",
@@ -128,6 +129,15 @@ pub fn all(seeds: &mut Seeds, media: &Media) {
     seeds.target("container-open", accepted, &items);
     seeds.target("pipeline", accepted, &items);
 }
+
+/// `Tunes/a.mod`, 114 bytes of text packed with `-lh5-` under a level 1 header.
+const LHA: &[u8] = &[
+    0x1E, 0x6A, 0x2D, 0x6C, 0x68, 0x35, 0x2D, 0x2E, 0x00, 0x00, 0x00, 0x72, 0x00, 0x00, 0x00, 0x5C,
+    0x64, 0xC7, 0x16, 0x20, 0x01, 0x05, 0x61, 0x2E, 0x6D, 0x6F, 0x64, 0x09, 0x82, 0x41, 0x09, 0x00,
+    0x02, 0x54, 0x75, 0x6E, 0x65, 0x73, 0xFF, 0x00, 0x00, 0x00, 0x17, 0x42, 0x6E, 0x6D, 0x4E, 0x28,
+    0x33, 0x48, 0x68, 0x81, 0x57, 0xC0, 0x41, 0x1F, 0xCC, 0x6A, 0x86, 0xD4, 0x27, 0xDC, 0x00, 0x01,
+    0x3B, 0x9A, 0xA8, 0x23, 0x3F, 0xE0, 0xD7, 0xBA, 0x94, 0x1C, 0x06, 0x36, 0x1B, 0x94,
+];
 
 /// Secondary types of an AmigaDOS header block (`T_HEADER`, type 2).
 const ST_USERDIR: u32 = 2;
