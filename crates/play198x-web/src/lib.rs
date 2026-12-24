@@ -418,7 +418,7 @@ pub struct Container {
 
 #[wasm_bindgen]
 impl Container {
-    /// Open `bytes` — a plain file, a ZIP archive, or an Amiga disk image,
+    /// Open `bytes` — a plain file, a ZIP or LHA archive, or an Amiga disk image,
     /// decided from the bytes themselves, exactly as
     /// [`play198x_core::container::Container::from_bytes`] decides it.
     /// `name` is the browser's `File.name`; it becomes the sole entry's name
@@ -456,7 +456,7 @@ impl Container {
         Ok(Self { inner, entries })
     }
 
-    /// What the bytes turned out to be: `"zip"`, `"adf"` or `"plain"` — the
+    /// What the bytes turned out to be: `"zip"`, `"lha"`, `"adf"` or `"plain"` — the
     /// core's own sniffing, so a shell never repeats it. An ADF has no magic
     /// number, only a length, and a second copy of that rule would drift.
     ///
@@ -469,6 +469,7 @@ impl Container {
         use play198x_core::container::Container as Core;
         match &self.inner {
             Core::Zip(_) => "zip",
+            Core::Lha(_) => "lha",
             Core::Adf(_) => "adf",
             Core::Plain(_) | Core::PlainBytes(..) => "plain",
             // The core may grow container kinds; one this shell has not
