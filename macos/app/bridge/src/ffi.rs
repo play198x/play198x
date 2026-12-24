@@ -15,6 +15,7 @@ use std::time::Duration;
 use play198x_core::anim::{Animation, DEFAULT_JIFFIES};
 use play198x_core::decode::Image;
 use play198x_core::engine::note;
+use play198x_core::motion::{Motion, MotionKind};
 use play198x_core::probe::Format;
 
 use crate::open::{Archive, Opened, open};
@@ -86,6 +87,7 @@ pub struct Cell {
 
 pub struct Picture {
     image: Image,
+    motion: Option<Motion>,
     format: &'static CStr,
     probable: bool,
     /// The palette as red, green and blue bytes.
@@ -103,6 +105,8 @@ pub struct PictureInfo {
     pixels: *const u8,
     colours: u32,
     palette: *const u8,
+    motion: u32,
+    ranges: u32,
 }
 
 #[repr(C)]
@@ -187,6 +191,7 @@ unsafe fn hand_over(
         Ok(Opened::Tune(song)) => file.tune = Tune::new(*song, sample_rate),
         Ok(Opened::Picture {
             image,
+            motion,
             format,
             probable,
         }) => {
@@ -194,6 +199,7 @@ unsafe fn hand_over(
             file.picture = Box::into_raw(Box::new(Picture {
                 palette: palette.collect(),
                 image,
+                motion,
                 format,
                 probable,
             }));
@@ -311,6 +317,7 @@ pub unsafe extern "C" fn p198_picture_info(picture: *const Picture) -> PictureIn
     // SAFETY: the caller passes a live picture.
     let picture = unsafe { &*picture };
     let image = &picture.image;
+    let motion = picture.motion.as_ref();
     PictureInfo {
         format: picture.format.as_ptr(),
         probable: picture.probable,
@@ -318,10 +325,51 @@ pub unsafe extern "C" fn p198_picture_info(picture: *const Picture) -> PictureIn
         height: image.height,
         pixel_width: image.pixel_aspect.0,
         pixel_height: image.pixel_aspect.1,
-        pixels: image.rgba.as_ptr(),
+        pixels: motion.map_or(&*image.rgba, Motion::rgba).as_ptr(),
         colours: count(image.palette.len()),
         palette: picture.palette.as_ptr(),
+        motion: match motion.map(Motion::kind) {
+            Some(MotionKind::Flash) => 1,
+            Some(MotionKind::Cycle) => 2,
+            _ => 0,
+        },
+        ranges: count(motion.map_or(0, Motion::ranges)),
     }
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_picture_tick(picture: *mut Picture, elapsed_ns: u64) -> bool {
+    // SAFETY: the caller passes a live picture that nothing else is using.
+    let picture = unsafe { &mut *picture };
+    step_picture(picture, |motion| {
+        motion.tick(Duration::from_nanos(elapsed_ns))
+    })
+}
+
+/// # Safety
+/// See `play198x.h`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn p198_picture_restart(picture: *mut Picture) -> bool {
+    // SAFETY: the caller passes a live picture that nothing else is using.
+    let picture = unsafe { &mut *picture };
+    step_picture(picture, Motion::restart)
+}
+
+/// Moves a picture on. One that can't go on becomes still.
+fn step_picture(
+    picture: &mut Picture,
+    go: impl FnOnce(&mut Motion) -> Result<bool, play198x_core::Error>,
+) -> bool {
+    let Some(motion) = &mut picture.motion else {
+        return false;
+    };
+    if let Ok(Ok(changed)) = catch_unwind(AssertUnwindSafe(|| go(motion))) {
+        return changed;
+    }
+    picture.motion = None;
+    true
 }
 
 /// # Safety
@@ -567,6 +615,8 @@ pub unsafe extern "C" fn p198_animation_frame(animation: *const Animation) -> Pi
         pixels: animation.rgba().as_ptr(),
         colours: count(animation.palette().len()),
         palette: animation.palette().as_flattened().as_ptr(),
+        motion: 0,
+        ranges: 0,
     }
 }
 

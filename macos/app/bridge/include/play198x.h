@@ -7,8 +7,8 @@
 
 /// One open tune, picture, animation or archive. Every function takes a live pointer from p198_open.
 typedef struct P198Tune P198Tune;
+/// Only one thread at a time may use a picture or an animation.
 typedef struct P198Picture P198Picture;
-/// Only one thread at a time may use an animation.
 typedef struct P198Animation P198Animation;
 /// An archive or disk image with several files in it.
 typedef struct P198Archive P198Archive;
@@ -29,6 +29,14 @@ typedef struct {
     bool is_archive;
 } P198Kind;
 
+typedef enum {
+    P198_MOTION_NONE = 0,
+    /// Cells of a Spectrum screen swap ink and paper.
+    P198_MOTION_FLASH = 1,
+    /// Ranges of an Amiga picture's palette rotate.
+    P198_MOTION_CYCLE = 2,
+} P198Motion;
+
 typedef struct {
     /// Never freed.
     const char *_Nonnull format;
@@ -39,11 +47,15 @@ typedef struct {
     /// The shape of one pixel: 2 by 1 is twice as wide as it is tall.
     uint32_t pixel_width;
     uint32_t pixel_height;
-    /// Opaque RGBA rows, `width * height * 4` bytes, until the picture is freed.
+    /// Opaque RGBA rows, `width * height * 4` bytes, until the picture is
+    /// ticked, restarted or freed.
     const uint8_t *_Nonnull pixels;
     uint32_t colours;
     /// Red, green and blue bytes, `colours * 3`, until the picture is freed.
     const uint8_t *_Nonnull palette;
+    P198Motion motion;
+    /// How many ranges of colours cycle.
+    uint32_t ranges;
 } P198PictureInfo;
 
 typedef struct {
@@ -136,6 +148,12 @@ P198File p198_archive_open(const P198Archive *_Nonnull archive, size_t index,
 void p198_archive_free(P198Archive *_Nullable archive);
 
 P198PictureInfo p198_picture_info(const P198Picture *_Nonnull picture);
+
+/// Lets time pass in a picture that moves, and returns whether it changed.
+bool p198_picture_tick(P198Picture *_Nonnull picture, uint64_t elapsed_ns);
+
+/// Goes back to how it looked when opened, and returns whether it changed.
+bool p198_picture_restart(P198Picture *_Nonnull picture);
 
 void p198_picture_free(P198Picture *_Nullable picture);
 

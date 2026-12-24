@@ -26,6 +26,7 @@ pub mod container;
 pub mod decode;
 pub mod engine;
 pub mod metadata;
+pub mod motion;
 pub mod probe;
 
 #[cfg(any(feature = "ay", feature = "sid"))]

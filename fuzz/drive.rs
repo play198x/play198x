@@ -21,6 +21,7 @@ use play198x_core::container::Container;
 use play198x_core::decode;
 use play198x_core::engine::Engine;
 use play198x_core::metadata;
+use play198x_core::motion::Motion;
 use play198x_core::player::Player;
 use play198x_core::player::ay::AyPlayer;
 use play198x_core::player::ay::format as ay_format;
@@ -76,6 +77,19 @@ pub fn image(bytes: &[u8], format: Format) {
     )));
     if let Ok(image) = &result {
         probe!(metadata::image_meta(image, "fuzz"));
+    }
+    let result = Motion::open(bytes, format);
+    probe!(result.as_ref().map(|motion| {
+        motion
+            .as_ref()
+            .map(|it| (it.kind(), it.ranges(), it.rgba().len()))
+    }));
+    if let Ok(Some(mut motion)) = result {
+        for step in [0, 17, 320, 60_000] {
+            probe!(motion.tick(Duration::from_millis(step)));
+        }
+        probe!(motion.tick(Duration::MAX));
+        probe!(motion.restart());
     }
 }
 

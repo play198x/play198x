@@ -222,6 +222,11 @@ fn missing_pixel(x: usize, y: usize, format: Format) -> Error {
 
 /// A Spectrum screen: one bit per pixel, with INK and PAPER per 8×8 cell.
 fn spectrum_screen(bytes: &[u8]) -> Result<Image, Error> {
+    spectrum_screen_at(bytes, false)
+}
+
+/// The same, with INK and PAPER swapped in every FLASH cell when `swapped`.
+pub(crate) fn spectrum_screen_at(bytes: &[u8], swapped: bool) -> Result<Image, Error> {
     const FORMAT: Format = Format::Scr;
 
     let screen =
@@ -248,14 +253,14 @@ fn spectrum_screen(bytes: &[u8]) -> Result<Image, Error> {
             // `FBPPPIII`. BRIGHT selects the palette's upper half for INK and
             // PAPER together — never one and not the other — which is why it
             // is applied to whichever of the two this pixel took, rather than
-            // being folded into either colour. FLASH is deliberately ignored:
-            // it swaps INK and PAPER every 16 frames, and a still picture has
-            // no frames to count.
+            // being folded into either colour. FLASH swaps INK and PAPER as
+            // time passes, so a still picture shows the unswapped state and
+            // `motion` asks for the other.
             let bright = (attribute >> 6) & 1;
             let set = screen
                 .pixel(x, y)
                 .ok_or_else(|| missing_pixel(x, y, FORMAT))?;
-            let colour = if set {
+            let colour = if set != (swapped && attribute & 0x80 != 0) {
                 attribute & 0b111
             } else {
                 (attribute >> 3) & 0b111
@@ -377,10 +382,10 @@ fn ilbm(bytes: &[u8]) -> Result<Image, Error> {
 
 /// CAMG viewmode bit for hold-and-modify, `HAM` in `graphics/view.h`
 /// (Amiga ROM Kernel Reference Manual: Libraries and Devices, 1986).
-const CAMG_HAM: u32 = 0x800;
+pub(crate) const CAMG_HAM: u32 = 0x800;
 /// CAMG viewmode bit for Extra Half-Brite, `EXTRA_HALFBRITE` in the same
 /// header.
-const CAMG_EXTRA_HALFBRITE: u32 = 0x80;
+pub(crate) const CAMG_EXTRA_HALFBRITE: u32 = 0x80;
 
 /// Convert Amiga chunky pixel indices to RGBA8 in `rgba`, which is cleared
 /// first so a caller converting frame after frame reuses one buffer.

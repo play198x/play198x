@@ -19,6 +19,8 @@ directly.
   says how confident it is. A 6912-byte file is only *probably* a Spectrum
   screen; a ProTracker module's magic number is certain.
 - **Decodes images to RGBA** and modules to a playable song.
+- **Moves a still picture's colours** where the machine did: FLASH on a Spectrum
+  screen, and Deluxe Paint and Graphicraft colour cycling in an Amiga ILBM.
 - **Plays Amiga ANIM animations** frame by frame: operation 5 (byte vertical
   delta), the method Deluxe Paint and most players of the day used. Other
   ANIM methods, embedded audio and changes of geometry are refused by name.
