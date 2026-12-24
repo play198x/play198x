@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+
+### Added
+
+- `Container` opens LHA archives (`.lha`, `.lzh`), and `kind` says `"lha"` for
+  one.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

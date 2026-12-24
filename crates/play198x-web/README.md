@@ -20,7 +20,7 @@ player for vintage formats.
 | ANIM / IFF animation (operation 5, the Deluxe Paint method) | Commodore Amiga |
 | ProTracker module (`.mod`) | Commodore Amiga |
 
-Files may be plain, inside a ZIP, or inside an Amiga ADF disk image — PowerPacked
+Files may be plain, inside a ZIP or LHA archive, or inside an Amiga ADF disk image — PowerPacked
 entries are decrunched in passing.
 
 ## Use
@@ -75,7 +75,7 @@ image.free();
 
 ### Opening archives and disk images
 
-A visitor drops a ZIP or an Amiga ADF disk image, not a single file. `Container`
+A visitor drops a ZIP, an LHA archive or an Amiga ADF disk image, not a single file. `Container`
 opens it once and keeps it open, so clicking through several entries — a music
 disk's tunes — never re-sends or re-parses the whole archive per click:
 
@@ -95,7 +95,7 @@ const moduleBytes = container.read('mod.title_tune');
 container.free();
 ```
 
-A plain file — not a ZIP, not an ADF — is a `Container` of exactly one entry,
+A plain file — not an archive, not an ADF — is a `Container` of exactly one entry,
 named by `file.name`. `entry_path`/`entry_len` return `undefined` past the last
 index, and `read` throws when no entry answers to the name given.
 

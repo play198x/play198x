@@ -147,6 +147,20 @@ fn kind_says_what_the_bytes_are_so_a_nested_archive_can_be_opened() {
 }
 
 #[wasm_bindgen_test]
+fn an_lha_archive_opens_and_says_so() {
+    // `tune.mod`, stored under the oldest kind of header.
+    let mut header = b"-lh0-\x04\0\0\0\x04\0\0\0\0\0\0\0\x20\0\x08tune.mod".to_vec();
+    let sum = header.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+    header.splice(0..0, [header.len() as u8, sum]);
+    header.extend_from_slice(b"M.K.");
+
+    let container = Container::new(header, "tunes.lha").unwrap();
+    assert_eq!(container.kind(), "lha");
+    assert_eq!(container.entry_path(0).as_deref(), Some("tune.mod"));
+    assert_eq!(container.read("tune.mod").unwrap(), b"M.K.");
+}
+
+#[wasm_bindgen_test]
 fn indices_past_the_entry_count_are_undefined_not_a_panic() {
     let zip = build_stored_zip(&[("only.mod", b"x")]);
     let container = Container::new(zip, "disk.zip").unwrap();
