@@ -1,0 +1,20 @@
+name: Release failure issues
+
+# One issue tracks failed releases: the shared workflow updates it on each
+# failure and reopens it if it was closed.
+on:
+  workflow_run:
+    workflows: [Release-plz, Mac release, Web release, npm]
+    types: [completed]
+
+permissions: {}
+jobs:
+  report:
+    concurrency:
+      group: report-release-failure-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+    uses: stevehill1981/198x-workflows/.github/workflows/release-failure.yml@v1
+    with:
+      one-issue: true
