@@ -9,6 +9,7 @@ mod ay;
 mod containers;
 mod images;
 mod modules;
+mod nsf;
 mod sid;
 
 use std::fs;
@@ -52,6 +53,7 @@ pub struct Media {
     pub anims: Vec<(String, Vec<u8>)>,
     pub ays: Vec<(String, Vec<u8>)>,
     pub sids: Vec<(String, Vec<u8>)>,
+    pub nsfs: Vec<(String, Vec<u8>)>,
 }
 
 impl Media {
@@ -63,6 +65,7 @@ impl Media {
             .chain(&self.anims)
             .chain(&self.ays)
             .chain(&self.sids)
+            .chain(&self.nsfs)
     }
 }
 
@@ -80,6 +83,7 @@ fn main() {
         anims: anim::all(&mut seeds),
         ays: ay::all(&mut seeds),
         sids: sid::all(&mut seeds),
+        nsfs: nsf::all(&mut seeds),
     };
     probe(&mut seeds, &media);
     containers::all(&mut seeds, &media);
@@ -103,6 +107,9 @@ fn probe(seeds: &mut Seeds, media: &Media) {
             sid,
         ));
     }
+    let mut nsf = b"NESM\x1a".to_vec();
+    nsf.resize(play198x_core::probe::NSF_MIN_LEN, 0);
+    items.push(("nsf-shortest-header".into(), nsf));
     // An ANIM is named from its first twelve bytes.
     items.push(("anim-header-only".into(), b"FORM\0\0\0\x04ANIM".to_vec()));
     seeds.target(
