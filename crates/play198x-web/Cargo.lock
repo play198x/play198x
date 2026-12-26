@@ -135,6 +135,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "format198x-atari-st-degas"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4d72f880828c27b8c045466dfed74afe1fd32ff1091e807f603d96af3dcb8cc"
+
+[[package]]
+name = "format198x-atari-st-neochrome"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb30aa3223b5fdf3b9025a9c4f1896a693cda1e34f4f73828c3df2f2b36433b8"
+
+[[package]]
 name = "format198x-commodore-amiga-adf"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -340,6 +352,8 @@ dependencies = [
  "emu198x-mos-sid-6581",
  "emu198x-ricoh-apu-2a03",
  "emu198x-zilog-z80",
+ "format198x-atari-st-degas",
+ "format198x-atari-st-neochrome",
  "format198x-commodore-amiga-adf",
  "format198x-commodore-amiga-ilbm",
  "format198x-commodore-amiga-mod",
@@ -354,7 +368,7 @@ dependencies = [
 
 [[package]]
 name = "play198x-web"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "play198x-core",
  "wasm-bindgen",

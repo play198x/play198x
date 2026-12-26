@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- `probe` and `decode_image` read Atari ST pictures from DEGAS, DEGAS Elite and
+  NEOchrome, as `"degas"` and `"neochrome"`.
+- `Motion` cycles the colours of the ST pictures that ask for it.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
