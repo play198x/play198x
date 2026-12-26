@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "play198x-core"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "format198x-atari-st-degas",
  "format198x-atari-st-neochrome",
