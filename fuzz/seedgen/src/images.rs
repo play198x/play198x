@@ -10,7 +10,14 @@ use play198x_core::probe::Format;
 
 use crate::{Seeds, item, noise};
 
-const IMAGE_FORMATS: [Format; 4] = [Format::Scr, Format::Koala, Format::ArtStudio, Format::Ilbm];
+const IMAGE_FORMATS: [Format; 6] = [
+    Format::Scr,
+    Format::Koala,
+    Format::ArtStudio,
+    Format::Ilbm,
+    Format::Degas,
+    Format::Neochrome,
+];
 
 /// Writes the `image` seeds and returns them.
 pub fn all(seeds: &mut Seeds) -> Vec<(String, Vec<u8>)> {
@@ -92,6 +99,32 @@ pub fn all(seeds: &mut Seeds) -> Vec<(String, Vec<u8>)> {
         encode_ilbm(16, 4, 6, 0x80, palette(5), ilbm::Compression::ByteRun1),
     ));
     items.push(item("ilbm-masked", masked_ilbm()));
+
+    // Atari ST. Nothing writes these, so they are laid out here.
+    let screen = noise(32_000, 2);
+    let words = |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };
+    let colours: Vec<u16> = (0..16).map(|i| i * 0x111).collect();
+    let cycles = [1, 0, 0, 0, 14, 1, 1, 1, 2, 1, 1, 1, 120, 0, 0, 0];
+    for mode in 0..3 {
+        let head = [words(&[mode]), words(&colours)].concat();
+        let elite = [head.clone(), screen.clone(), words(&cycles)].concat();
+        items.push(item(&format!("degas-{mode}"), elite[..32_034].to_vec()));
+        items.push(item(&format!("degas-elite-{mode}"), elite));
+        // Forty bytes alike, as many times as the mode has rows of them.
+        let packed = [
+            words(&[mode | 0x8000]),
+            words(&colours),
+            [217, 0x5A].repeat(800),
+        ];
+        let packed = [packed.concat(), words(&cycles)].concat();
+        items.push(item(&format!("degas-packed-{mode}"), packed));
+        let mut neo = [words(&[0, mode]), words(&colours)].concat();
+        neo.resize(48, 0);
+        neo.extend(words(&[0x801E, 0x80FB]));
+        neo.resize(128, 0);
+        neo.extend(&screen);
+        items.push(item(&format!("neochrome-{mode}"), neo));
+    }
 
     seeds.target(
         "image",

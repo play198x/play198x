@@ -16,6 +16,9 @@
 //! | PSID/RSID | `PSID` or `RSID` at 0 and at least [`SID_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | NSF | `NESM` and a 0x1A byte at 0 and at least [`NSF_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | Koala | load address `0x6000` **and** length 10,003 | [`Confidence::Certain`] |
+//! | DEGAS Elite, compressed | a mode word with the top bit set, and a screen that unpacks | [`Confidence::Certain`] |
+//! | NEOchrome | length exactly 32,128, a zero word, then a screen mode | [`Confidence::Probable`] |
+//! | DEGAS | length 32,034, 32,066 or 32,128, and a screen mode | [`Confidence::Probable`] |
 //! | Art Studio | load address `0x2000` **and** length 9,002..=9,009 | [`Confidence::Probable`] |
 //! | SCR | length exactly 6,912, and nothing above matched | [`Confidence::Probable`] |
 //!
@@ -91,6 +94,10 @@ pub enum Format {
     /// Last, as every new variant must be: inserting one earlier renumbers
     /// the variants after it, which breaks a caller casting with `as`.
     Anim,
+    /// An Atari ST DEGAS or DEGAS Elite picture, `.pi1` to `.pc3`.
+    Degas,
+    /// An Atari ST NEOchrome picture, `.neo`.
+    Neochrome,
 }
 
 /// How much the evidence behind an identification is worth.
@@ -183,6 +190,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
         return Some((Format::Koala, Confidence::Certain));
     }
 
+    if let Some(found) = atari_st(bytes) {
+        return Some(found);
+    }
+
     // Art Studio's trailing seven-byte pad is optional in the wild, so the
     // length is a small range rather than a single number. Both ends come from
     // the crate that decodes it.
@@ -227,6 +238,37 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 /// constant for either four-byte tag — the only one of the five that does not.
 /// Calling `decode` instead would parse the whole image to answer a question
 /// about its first twelve bytes.
+/// The most a compressed DEGAS picture can take: every line as it is, with its
+/// control bytes, the cycles, and the padding of one 128-byte modem block.
+const DEGAS_PACKED_MAX: usize = 34 + 32_000 + 800 + 32 + 128;
+
+/// An Atari ST picture. Neither format has a magic number, so the plain ones
+/// are only ever `Probable`: a length and a small number in the right place.
+///
+/// A compressed one is `Certain`, because it is unpacked to find out. Its 32,000
+/// bytes are packed as up to 800 rows that must each end exactly on time, which
+/// a file that is something else does not do.
+fn atari_st(bytes: &[u8]) -> Option<(Format, Confidence)> {
+    use format198x_atari_st_degas as degas;
+    use format198x_atari_st_neochrome as neochrome;
+
+    let first = u16::from_be_bytes(*bytes.first_chunk()?);
+    if first & 0x8000 != 0 {
+        let fits = bytes.len() <= DEGAS_PACKED_MAX && degas::decode(bytes).is_ok();
+        return fits.then_some((Format::Degas, Confidence::Certain));
+    }
+    // Before DEGAS, because some DEGAS files are padded to this length. A padded
+    // low-resolution one whose first colours are black looks the same, and
+    // loses.
+    if bytes.len() == neochrome::FILE_LEN && neochrome::decode(bytes).is_ok() {
+        return Some((Format::Neochrome, Confidence::Probable));
+    }
+    const PLAIN: usize = degas::HEADER_LEN + degas::SCREEN_LEN;
+    const ELITE: usize = PLAIN + degas::CYCLES_LEN;
+    (matches!(bytes.len(), PLAIN | ELITE | neochrome::FILE_LEN) && degas::decode(bytes).is_ok())
+        .then_some((Format::Degas, Confidence::Probable))
+}
+
 fn is_ilbm(bytes: &[u8]) -> bool {
     is_form(bytes, b"ILBM")
 }

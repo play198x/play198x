@@ -1,7 +1,8 @@
 # play198x-core
 
 Open, identify and render retro media: Sinclair Spectrum, Commodore 64 and
-Commodore Amiga images (including HAM and Extra Half-Brite), Amiga ANIM
+Commodore Amiga images (including HAM and Extra Half-Brite), Atari ST DEGAS and
+NEOchrome pictures, Amiga ANIM
 animations, ProTracker modules, Spectrum `.ay` tunes, callable ROM-free PSID tunes,
 and NES `.nsf` tunes (playback behind the `ay`, `sid` and `nsf` features).
 

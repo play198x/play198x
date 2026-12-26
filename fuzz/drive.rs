@@ -55,7 +55,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 9] = [
+pub const FORMATS: [Format; 11] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -65,6 +65,8 @@ pub const FORMATS: [Format; 9] = [
     Format::Sid,
     Format::Nsf,
     Format::Anim,
+    Format::Degas,
+    Format::Neochrome,
 ];
 
 /// Decode `bytes` as a still picture of `format`, and describe the result.
@@ -426,7 +428,12 @@ pub fn play_any(bytes: &[u8]) {
         return;
     };
     match format {
-        Format::Scr | Format::Koala | Format::ArtStudio | Format::Ilbm => image(bytes, format),
+        Format::Scr
+        | Format::Koala
+        | Format::ArtStudio
+        | Format::Ilbm
+        | Format::Degas
+        | Format::Neochrome => image(bytes, format),
         Format::ProTracker => module(bytes),
         Format::Anim => animation(bytes),
         Format::Ay => {
