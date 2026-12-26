@@ -106,6 +106,9 @@ private struct FilmControls: View {
             ForEach(Self.speeds, id: \.1) { rate, jiffies in Text("\(rate) fps").tag(jiffies) }
         }
         .labelsHidden()
+        // Built with the macOS 26 SDK, the menu inherits the buttons' style and
+        // hides the speed.
+        .labelStyle(.titleOnly)
         .fixedSize()
         .help(
             player.setsSpeed
