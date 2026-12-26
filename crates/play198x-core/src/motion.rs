@@ -13,6 +13,9 @@
 //!
 //! # Colour cycling
 //!
+//! Atari ST pictures cycle too: DEGAS Elite and NEOchrome give runs of
+//! registers that work like `CRNG`'s. The rest of this is about ILBM.
+//!
 //! From the ILBM documentation in Commodore's *Amiga ROM Kernel Reference
 //! Manual: Devices* (3rd edition). At each step every colour in a range moves
 //! to the next register up, and the last goes round to the first.
@@ -79,7 +82,7 @@ enum State {
         swapped: bool,
     },
     Cycle {
-        picture: format198x_commodore_amiga_ilbm::Ilbm,
+        picture: Canvas,
         ranges: Vec<Range>,
         /// How far each range has rotated, so nothing is redrawn in between.
         steps: Vec<usize>,
@@ -102,6 +105,18 @@ struct Range {
     nanos: u128,
 }
 
+/// A picture as registers, to draw again whenever the palette changes.
+#[derive(Debug, Clone)]
+struct Canvas {
+    pixels: Vec<u8>,
+    width: usize,
+    n_planes: u8,
+    palette: Vec<[u8; 3]>,
+    /// The Amiga's display mode, or 0 for an ST picture.
+    camg: u32,
+    format: Format,
+}
+
 impl Motion {
     /// The motion in a picture identified as `format`, at its first moment,
     /// which looks as [`crate::decode::image`] draws it. `None` if it is still.
@@ -116,7 +131,8 @@ impl Motion {
     pub fn open(bytes: &[u8], format: Format) -> Result<Option<Self>, Error> {
         match format {
             Format::Scr => flash(bytes),
-            Format::Ilbm => cycle(bytes),
+            Format::Ilbm => cycle_ilbm(bytes),
+            Format::Degas | Format::Neochrome => cycle_atari_st(bytes, format),
             _ => Ok(None),
         }
     }
@@ -191,11 +207,11 @@ impl Motion {
                 }
                 amiga_rgba(
                     &picture.pixels,
-                    usize::from(picture.width),
+                    picture.width,
                     picture.n_planes,
                     &palette,
                     picture.camg,
-                    Format::Ilbm,
+                    picture.format,
                     &mut self.rgba,
                 )?;
                 *steps = now;
@@ -219,7 +235,7 @@ fn flash(bytes: &[u8]) -> Result<Option<Motion>, Error> {
     }))
 }
 
-fn cycle(bytes: &[u8]) -> Result<Option<Motion>, Error> {
+fn cycle_ilbm(bytes: &[u8]) -> Result<Option<Motion>, Error> {
     let still = crate::decode::image(bytes, Format::Ilbm)?;
     let picture = format198x_commodore_amiga_ilbm::decode(bytes).map_err(|err| Error::Decode {
         format: Format::Ilbm,
@@ -228,24 +244,56 @@ fn cycle(bytes: &[u8]) -> Result<Option<Motion>, Error> {
     if still.width.saturating_mul(still.height) > MAX_PIXELS {
         return Ok(None);
     }
+    let picture = Canvas {
+        width: usize::from(picture.width),
+        pixels: picture.pixels,
+        n_planes: picture.n_planes,
+        palette: picture.palette,
+        camg: picture.camg,
+        format: Format::Ilbm,
+    };
+    Ok(cycle(picture, still.rgba, ranges(bytes)))
+}
 
+fn cycle_atari_st(bytes: &[u8], format: Format) -> Result<Option<Motion>, Error> {
+    let still = crate::decode::image(bytes, format)?;
+    let picture = crate::atari_st::picture(bytes, format)?;
+    let ranges = picture.cycles.iter().map(|cycle| Range {
+        cells: (cycle.first..=cycle.last).map(Cell::Register).collect(),
+        reverse: cycle.left,
+        steps: 60,
+        nanos: u128::from(cycle.sixtieths) * NANOS,
+    });
+    let ranges = ranges.collect();
+    let picture = Canvas {
+        width: usize::from(picture.width),
+        pixels: picture.pixels,
+        n_planes: picture.planes,
+        palette: picture.palette,
+        camg: 0,
+        format,
+    };
+    Ok(cycle(picture, still.rgba, ranges))
+}
+
+/// Cycle `picture`, if any of `ranges` would change it.
+fn cycle(picture: Canvas, rgba: Vec<u8>, mut ranges: Vec<Range>) -> Option<Motion> {
     let used = registers_used(&picture);
-    let mut ranges = ranges(bytes);
     ranges.retain(|range| range.steps * SLOWEST_STEP >= range.nanos);
     ranges.retain(|range| range.shows(&picture.palette, &used));
-    Ok((!ranges.is_empty()).then(|| Motion {
+    (!ranges.is_empty()).then(|| Motion {
         state: State::Cycle {
             steps: vec![0; ranges.len()],
             picture,
             ranges,
         },
         elapsed: Duration::ZERO,
-        rgba: still.rgba,
-    }))
+        rgba,
+    })
 }
 
 /// Which colour registers the picture's pixels take a colour from.
-fn registers_used(picture: &format198x_commodore_amiga_ilbm::Ilbm) -> [bool; 256] {
+fn registers_used(picture: &Canvas) -> [bool; 256] {
     let mut used = [false; 256];
     let ham = picture.camg & CAMG_HAM != 0;
     let half_brite = picture.camg & CAMG_EXTRA_HALFBRITE != 0;

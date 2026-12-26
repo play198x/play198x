@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod anim;
+mod atari_st;
 pub mod container;
 pub mod decode;
 pub mod engine;

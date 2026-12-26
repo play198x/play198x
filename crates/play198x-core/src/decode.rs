@@ -12,6 +12,7 @@
 //! | Koala | `mediaspec198x`, C64 default interpretation | C64 `multicolour-bitmap` mode |
 //! | Art Studio | `mediaspec198x`, C64 default interpretation | C64 `hires-bitmap` mode |
 //! | ILBM | the file's own CMAP chunk, through HAM6 or Extra Half-Brite when CAMG names one | Amiga OCS lores/hires mode, per CAMG, with lines half as tall when interlaced |
+//! | DEGAS, NEOchrome | the file's own palette words, as `atari_st` reads them | low resolution 1:1, medium 1:2, high 1:1 |
 //!
 //! **No palette constant appears in this module**, and none should. The
 //! Amiga is the one machine with no default table to look up, and that is not
@@ -77,6 +78,7 @@ pub fn image(bytes: &[u8], format: Format) -> Result<Image, Error> {
         Format::Koala => koala(bytes),
         Format::ArtStudio => art_studio(bytes),
         Format::Ilbm => ilbm(bytes),
+        Format::Degas | Format::Neochrome => atari_st(bytes, format),
         // An animation is a sequence of frames with its own clock, so it is
         // played rather than decoded as one picture.
         Format::Anim => Err(Error::Decode {
@@ -356,6 +358,31 @@ fn from_indices(
 /// The one path with no `mediaspec198x` palette lookup, and the reason the
 /// Amiga's `default_interpretation` being `None` is an answer rather than a
 /// gap: the file says what its colours were.
+/// Decode an Atari ST picture. The palette is what the screen mode can show at
+/// once, so medium resolution reports four of the file's 16 colours.
+fn atari_st(bytes: &[u8], format: Format) -> Result<Image, Error> {
+    let picture = crate::atari_st::picture(bytes, format)?;
+    let mut rgba = Vec::new();
+    amiga_rgba(
+        &picture.pixels,
+        usize::from(picture.width),
+        picture.planes,
+        &picture.palette,
+        0,
+        format,
+        &mut rgba,
+    )?;
+    let shown = picture.palette.iter().take(1 << picture.planes);
+    Ok(Image {
+        width: u32::from(picture.width),
+        height: u32::from(picture.height),
+        rgba,
+        pixel_aspect: picture.pixel_aspect,
+        palette: shown.map(|&[r, g, b]| (r, g, b)).collect(),
+        format,
+    })
+}
+
 fn ilbm(bytes: &[u8]) -> Result<Image, Error> {
     const FORMAT: Format = Format::Ilbm;
 
