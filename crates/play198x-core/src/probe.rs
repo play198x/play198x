@@ -98,6 +98,10 @@ pub enum Format {
     Degas,
     /// An Atari ST NEOchrome picture, `.neo`.
     Neochrome,
+    /// A YM tune: what a program sent to an Atari ST's sound chip. Playing one
+    /// needs the `ym` feature. Most are packed in an LHA archive, which
+    /// [`crate::container`] opens.
+    Ym,
 }
 
 /// How much the evidence behind an identification is worth.
@@ -178,6 +182,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
         return Some((Format::Nsf, Confidence::Certain));
     }
 
+    if is_ym(bytes) {
+        return Some((Format::Ym, Confidence::Certain));
+    }
+
     // Two independent facts each. A C64 file's first two bytes are the load
     // address the KERNAL will use, which on its own is far too common to mean
     // anything — plenty of files start `00 60`. Paired with the exact length
@@ -238,6 +246,19 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 /// constant for either four-byte tag — the only one of the five that does not.
 /// Calling `decode` instead would parse the whole image to answer a question
 /// about its first twelve bytes.
+/// A YM tune, or one of the related files that are refused by name when opened.
+fn is_ym(bytes: &[u8]) -> bool {
+    match bytes.first_chunk::<4>() {
+        // YM2 and YM3 are 14 bytes a frame, and YM3b ends with four more.
+        Some(b"YM2!" | b"YM3!") => bytes.len() > 4 && (bytes.len() - 4).is_multiple_of(14),
+        Some(b"YM3b") => bytes.len() > 8 && (bytes.len() - 8).is_multiple_of(14),
+        Some(b"YM4!" | b"YM5!" | b"YM6!" | b"MIX1" | b"YMT1" | b"YMT2") => {
+            bytes[4..].starts_with(b"LeOnArD!")
+        }
+        _ => false,
+    }
+}
+
 /// The most a compressed DEGAS picture can take: every line as it is, with its
 /// control bytes, the cycles, and the padding of one 128-byte modem block.
 const DEGAS_PACKED_MAX: usize = 34 + 32_000 + 800 + 32 + 128;

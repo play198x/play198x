@@ -266,6 +266,36 @@ pub fn nsf_meta(file: &crate::player::nsf::format::NsfFile) -> NsfMeta {
     }
 }
 
+/// What a YM tune says about itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct YmMeta {
+    /// Which version of the format it is, such as `YM6`.
+    pub version: &'static str,
+    /// Empty before YM5, which first had room for text.
+    pub title: String,
+    pub author: String,
+    pub comment: String,
+    pub timing: crate::engine::Timing,
+    /// Whether it needs drums that were part of its player and not its file.
+    /// It plays without them.
+    pub lacks_drums: bool,
+}
+
+#[cfg(feature = "ym")]
+#[must_use]
+pub fn ym_meta(ym: &format198x_atari_st_ym::Ym) -> YmMeta {
+    use crate::player::{text::text, ym};
+    YmMeta {
+        version: ym.version.name(),
+        title: text(&ym.title),
+        author: text(&ym.author),
+        comment: text(&ym.comment),
+        timing: ym::timing(ym),
+        lacks_drums: ym::lacks_drums(ym),
+    }
+}
+
 #[cfg(feature = "sid")]
 #[must_use]
 pub fn sid_meta(file: &crate::player::sid::format::SidFile) -> SidMeta {

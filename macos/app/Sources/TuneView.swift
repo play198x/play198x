@@ -42,7 +42,7 @@ struct TuneView: View {
                         .font(.title2.weight(.semibold))
                         .lineLimit(1)
                         .textSelection(.enabled)
-                    if tune.isModule { TimeSlider(player: player) } else { TimeSoFar(player: player) }
+                    if tune.canSeek { TimeSlider(player: player) } else { TimeSoFar(player: player) }
                     if let problem = player.problem ?? songProblem {
                         Text(problem).foregroundStyle(.red)
                     }
@@ -129,8 +129,7 @@ private struct SongPicker: View {
     }
 }
 
-/// The time so far in a chip tune, which can't go to another time: it is a
-/// program, and would have to run all the way there.
+/// The time so far in a tune that can't go to another time.
 private struct TimeSoFar: View {
     let player: TunePlayer
 
@@ -180,8 +179,10 @@ private struct TimeSlider: View {
                     .accessibilityValue(clock(time))
                     Text(clock(player.tune.duration))
                 }
-                Text("Position \(position.order + 1) of \(player.tune.info.orders), row \(position.row)")
-                    .font(.caption)
+                if player.tune.isModule {
+                    Text("Position \(position.order + 1) of \(player.tune.info.orders), row \(position.row)")
+                        .font(.caption)
+                }
             }
             .monospacedDigit()
             .foregroundStyle(.secondary)

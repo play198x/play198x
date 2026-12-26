@@ -27,9 +27,10 @@ use play198x_core::player::ay::AyPlayer;
 use play198x_core::player::ay::format as ay_format;
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format as nsf_format;
-use play198x_core::player::pump::FramePump;
+use play198x_core::player::pump::{FramePump, FrameSource};
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format as sid_format;
+use play198x_core::player::ym::{self, YmPlayer};
 use play198x_core::probe::{self, Format};
 
 /// Stereo frames per render call: one Web Audio render quantum, which is what
@@ -55,7 +56,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 11] = [
+pub const FORMATS: [Format; 12] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -67,6 +68,7 @@ pub const FORMATS: [Format; 11] = [
     Format::Anim,
     Format::Degas,
     Format::Neochrome,
+    Format::Ym,
 ];
 
 /// Decode `bytes` as a still picture of `format`, and describe the result.
@@ -363,6 +365,25 @@ pub fn nsf_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
     probe!(pump_player.source().last_error());
 }
 
+/// Read a YM tune, describe it, and play `frames` of its frames with a seek
+/// half way.
+pub fn ym_play(bytes: &[u8], place: u64, rate: u32, frames: usize) {
+    let result = YmPlayer::new(bytes, rate);
+    crate::common::probe_err(&result);
+    let Ok(player) = result else {
+        return;
+    };
+    probe!((metadata::ym_meta(player.ym()), ym::timing(player.ym())));
+    let per_frame = player.longest_frame();
+    let mut pump_player = FramePump::new(player);
+    pump(&mut pump_player, per_frame * (frames - frames / 2));
+    probe!(pump_player.seek(place));
+    pump(&mut pump_player, per_frame * (frames / 2));
+    for voice in 0..4 {
+        probe!(pump_player.source().voice_pitch(voice));
+    }
+}
+
 /// Ask a player for `frames` stereo frames a quantum at a time, then for some
 /// while paused.
 pub fn pump(player: &mut impl Player, frames: usize) {
@@ -451,6 +472,7 @@ pub fn play_any(bytes: &[u8]) {
             let song = nsf_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
             nsf_play(bytes, song, 22_050, 2);
         }
+        Format::Ym => ym_play(bytes, 0, 22_050, 2),
         _ => {}
     }
 }

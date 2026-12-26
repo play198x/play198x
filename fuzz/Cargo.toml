@@ -11,7 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 
 # Both optional players on: their parsers, CPUs and chips read untrusted bytes.
-play198x-core = { path = "../crates/play198x-core", features = ["ay", "nsf", "sid"] }
+play198x-core = { path = "../crates/play198x-core", features = ["ay", "nsf", "sid", "ym"] }
 
 # Not a member of the root workspace: it builds only under cargo-fuzz.
 [workspace]
@@ -104,6 +104,13 @@ bench = false
 [[bin]]
 name = "pipeline"
 path = "fuzz_targets/pipeline.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ym-play"
+path = "fuzz_targets/ym-play.rs"
 test = false
 doc = false
 bench = false

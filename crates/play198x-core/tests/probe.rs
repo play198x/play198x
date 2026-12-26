@@ -305,12 +305,13 @@ fn a_uniform_sweep_reaches_every_rule_once_the_signals_are_real() {
     // The counterpart to the sweep above: the same shape of loop over fixtures
     // that do carry the signals, so each rule is pinned to a positive
     // identification rather than only the one a uniform fill can reach.
-    let cases: [(Vec<u8>, Format, Confidence); 8] = [
+    let cases: [(Vec<u8>, Format, Confidence); 9] = [
         (synthetic_module(), Format::ProTracker, Confidence::Certain),
         (synthetic_ilbm(32, 16), Format::Ilbm, Confidence::Certain),
         (ay_header(), Format::Ay, Confidence::Certain),
         (sid_header(), Format::Sid, Confidence::Certain),
         (nsf_header(), Format::Nsf, Confidence::Certain),
+        (b"YM6!LeOnArD!".to_vec(), Format::Ym, Confidence::Certain),
         (synthetic_koala(), Format::Koala, Confidence::Certain),
         (
             synthetic_art_studio(format198x_commodore_c64_art_studio::FILE_LEN),
@@ -329,4 +330,24 @@ fn a_uniform_sweep_reaches_every_rule_once_the_signals_are_real() {
     for (bytes, format, confidence) in cases {
         assert_eq!(identify(&bytes), Some((format, confidence)));
     }
+}
+
+#[test]
+fn ym_tunes_need_more_than_a_name() {
+    let named = |name: &[u8], rest: usize| identify(&[name, &vec![0; rest]].concat());
+    let ym = Some((Format::Ym, Confidence::Certain));
+    assert_eq!(named(b"YM3!", 28), ym);
+    assert_eq!(named(b"YM2!", 14), ym);
+    assert_eq!(named(b"YM3b", 32), ym);
+    for (name, rest) in [
+        (&b"YM3!"[..], 0),
+        (b"YM3!", 29),
+        (b"YM3b", 4),
+        (b"YM3b", 28),
+    ] {
+        assert_eq!(named(name, rest), None, "{rest}");
+    }
+    assert_eq!(named(b"YM5!LeOnArD", 100), None);
+    // Files that won't play still get their own message.
+    assert_eq!(named(b"MIX1LeOnArD!", 0), ym);
 }

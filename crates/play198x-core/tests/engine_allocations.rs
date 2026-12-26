@@ -102,6 +102,38 @@ fn rendering_allocates_nothing() {
     sid_render_allocates_nothing();
     #[cfg(feature = "nsf")]
     nsf_render_allocates_nothing();
+    #[cfg(feature = "ym")]
+    ym_render_allocates_nothing();
+}
+
+#[cfg(feature = "ym")]
+fn ym_render_allocates_nothing() {
+    use play198x_core::player::Player;
+    use play198x_core::player::pump::FramePump;
+    use play198x_core::player::ym::YmPlayer;
+
+    // 70 frames a second, so that they differ in length. Each has a note, a
+    // SID voice on it and a drum.
+    let mut bytes = b"YM6!LeOnArD!".to_vec();
+    bytes.extend([0, 0, 0, 2, 0, 0, 0, 4, 0, 1]);
+    bytes.extend(2_000_000_u32.to_be_bytes());
+    bytes.extend([0, 70, 0, 0, 0, 0, 0, 0]);
+    bytes.extend([0, 0, 0, 4, 15, 0, 15, 0]);
+    bytes.extend([0; 3]);
+    let frame = [
+        28, 0x11, 0, 0x60, 0, 0, 0xA0, 0x3E, 0xAF, 0, 0, 0, 0, 14, 48, 48,
+    ];
+    bytes.extend(frame.repeat(2));
+
+    let mut pump = FramePump::new(YmPlayer::new(&bytes, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    for _ in 0..3 {
+        start_counting();
+        pump.render(&mut buf);
+        pump.seek(700);
+        assert_eq!(stop_counting(), 0, "a YM render must not allocate");
+    }
+    assert!(buf.iter().any(|sample| sample.abs() > 0.05));
 }
 
 #[cfg(feature = "nsf")]

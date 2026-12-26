@@ -11,6 +11,7 @@ mod images;
 mod modules;
 mod nsf;
 mod sid;
+mod ym;
 
 use std::fs;
 use std::path::PathBuf;
@@ -54,6 +55,7 @@ pub struct Media {
     pub ays: Vec<(String, Vec<u8>)>,
     pub sids: Vec<(String, Vec<u8>)>,
     pub nsfs: Vec<(String, Vec<u8>)>,
+    pub yms: Vec<(String, Vec<u8>)>,
 }
 
 impl Media {
@@ -66,6 +68,7 @@ impl Media {
             .chain(&self.ays)
             .chain(&self.sids)
             .chain(&self.nsfs)
+            .chain(&self.yms)
     }
 }
 
@@ -84,6 +87,7 @@ fn main() {
         ays: ay::all(&mut seeds),
         sids: sid::all(&mut seeds),
         nsfs: nsf::all(&mut seeds),
+        yms: ym::all(&mut seeds),
     };
     probe(&mut seeds, &media);
     containers::all(&mut seeds, &media);

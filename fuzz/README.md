@@ -2,7 +2,7 @@
 
 `play198x-core`'s readers run under [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), looking for panics, hangs and runaway allocation on hostile input. The web player reads whatever file someone drops on the page, and the desktop thumbnailers run the core inside a file manager's process, so every byte it reads is untrusted. A crash is a bug in the reader: it should return a typed error instead. The family-wide rule is the 198x family's decision *Fuzz every reader of untrusted input* (private).
 
-The fuzz crate builds the core with every optional player, `ay`, `nsf` and `sid`, on. Each target formats every result and error with `{:?}`, and errors with `{}` as well, so a panic in a `Debug` or `Display` impl counts too. A value holding a bulk buffer, such as an image's pixels or a tune's payload, is formatted by its fields and the buffer's length: those `Debug` impls are derived, and printing a megabyte of pixels on every run would only slow the fuzzer down. `drive.rs` holds what the targets do with bytes, so the `pipeline` target drives each reader exactly as that reader's own target does.
+The fuzz crate builds the core with every optional player, `ay`, `nsf`, `sid` and `ym`, on. Each target formats every result and error with `{:?}`, and errors with `{}` as well, so a panic in a `Debug` or `Display` impl counts too. A value holding a bulk buffer, such as an image's pixels or a tune's payload, is formatted by its fields and the buffer's length: those `Debug` impls are derived, and printing a megabyte of pixels on every run would only slow the fuzzer down. `drive.rs` holds what the targets do with bytes, so the `pipeline` target drives each reader exactly as that reader's own target does.
 
 | Target | What it reads |
 |---|---|
@@ -18,6 +18,7 @@ The fuzz crate builds the core with every optional player, `ay`, `nsf` and `sid`
 | `sid-play` | `SidPlayer::new`, which runs the init routine on the ROM-free C64 host, then four play calls, laid out like `ay-play`. |
 | `nsf-parse` | `player::nsf::format::parse` and `metadata::nsf_meta`, with nothing run. |
 | `nsf-play` | `NsfPlayer::new`, which runs the init routine on the small NES host, then four play calls, laid out like `ay-play`. |
+| `ym-play` | `YmPlayer::new` and `metadata::ym_meta`, then four frames of the tune with a seek half way. |
 | `pipeline` | What a shell does with a dropped file: open the container, read its entries, identify each, then decode or play the first four. |
 
 A player renders a bounded amount of audio, enough that the tune's own init and play routines run on the CPU and drive the chip. Running past the timeout there is a hang, and a hang is a bug.

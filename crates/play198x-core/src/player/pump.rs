@@ -169,6 +169,16 @@ impl<S: FrameSource> FramePump<S> {
         self.source.set_voice_muted(voice, muted);
     }
 
+    /// Move the source, and carry on from `elapsed` output frames.
+    #[cfg(feature = "ym")]
+    pub(crate) fn jump(&mut self, elapsed: u64, go: impl FnOnce(&mut S)) {
+        go(&mut self.source);
+        self.filled = 0;
+        self.cursor = 0;
+        self.elapsed = elapsed;
+        self.finished = false;
+    }
+
     /// The source underneath, for the format-specific things a `Player` does
     /// not expose.
     pub fn source(&self) -> &S {

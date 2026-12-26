@@ -627,3 +627,37 @@ fn an_ay_that_gives_its_length_stops_there() {
     }
     assert!(player.finished());
 }
+
+#[wasm_bindgen_test]
+fn a_ym_tune_plays_and_seeks() {
+    // Two seconds of YM3: A-4 on the second voice, then the A above it.
+    let mut bytes = b"YM3!".to_vec();
+    for register in 0..14 {
+        bytes.extend((0..100).map(|frame| match register {
+            2 => [28, 142][frame / 50],
+            3 => [1, 0][frame / 50],
+            7 => 0x3d,
+            9 => 15,
+            13 => 0xff,
+            _ => 0,
+        }));
+    }
+    let probed = play198x_web::probe(&bytes).expect("a YM tune");
+    assert_eq!(probed.format(), "ym");
+    let meta = play198x_web::ym_meta(&bytes).expect("a YM tune");
+    assert_eq!(
+        (meta.version(), meta.duration_ms()),
+        ("YM3".to_owned(), 2_000.0)
+    );
+    assert!(meta.title().is_empty() && !meta.lacks_drums());
+
+    let mut player = play198x_web::Player::new(&bytes, 0, 48_000).expect("a YM tune");
+    assert_eq!(player.voice_count(), 3);
+    player.set_playing(true);
+    player.render(128);
+    assert_eq!([0, 1, 2].map(|voice| player.voice_note(voice)), [0, 58, 0]);
+    assert!(player.seek(1_500.0));
+    player.render(128);
+    assert_eq!(player.voice_note(1), 70);
+    assert!((player.elapsed_ms() - 1_502.7).abs() < 0.1);
+}

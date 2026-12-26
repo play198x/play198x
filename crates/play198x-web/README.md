@@ -15,6 +15,7 @@ player for vintage formats.
 | ZXAY/EMUL (`.ay`) | ZX Spectrum 128K |
 | PSID (`.sid`, callable and ROM-free) | Commodore 64 |
 | NSF (`.nsf`, without extra sound chips) | Nintendo Entertainment System |
+| YM (`.ym`: YM2, YM3, YM5 and YM6) | Atari ST, mostly |
 | Koala Painter | Commodore 64 |
 | Advanced Art Studio | Commodore 64 |
 | ILBM / IFF, including HAM and Extra Half-Brite | Commodore Amiga |
@@ -114,12 +115,12 @@ than after.
 
 ### Playing audio
 
-`Player` wraps a decoded ProTracker module, ZX Spectrum `.ay` tune, callable PSID tune
-or NES `.nsf` tune behind one transport. It is built for an `AudioWorkletProcessor`: construct it
+`Player` wraps a decoded ProTracker module, ZX Spectrum `.ay` tune, callable PSID tune,
+NES `.nsf` or Atari ST `.ym` tune behind one transport. It is built for an `AudioWorkletProcessor`: construct it
 once inside the worklet, then call `render` from `process()` — called roughly
 every 2.7 ms at 48 kHz, 128 frames (`Player.renderQuantum()`) at a time.
 
-The constructor's `song` argument selects an `.ay`, PSID or NSF subtune; modules
+The constructor's `song` argument selects an `.ay`, PSID or NSF subtune; YM tunes and modules
 ignore it.
 Use `ayMeta(bytes)` before constructing the player to read the tune's author,
 notes, song count, song names, and each song's declared play and fade lengths.
