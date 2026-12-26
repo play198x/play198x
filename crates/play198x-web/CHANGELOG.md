@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- `Player` plays NES music (`.nsf`), with `voiceCount` 5 for its two pulses,
+  triangle, noise and samples. A tune that needs a cartridge's extra sound chip
+  is refused by name.
+- `nsfMeta` reads a tune's title, author, copyright and songs.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

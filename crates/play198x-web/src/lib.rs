@@ -28,7 +28,8 @@ pub struct Probed {
 
 #[wasm_bindgen]
 impl Probed {
-    /// One of `scr`, `koala`, `art-studio`, `ilbm`, `protracker`, `ay`, `sid`.
+    /// One of `scr`, `koala`, `art-studio`, `ilbm`, `protracker`, `ay`, `sid`,
+    /// `nsf`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn format(&self) -> String {
@@ -67,6 +68,7 @@ fn format_name(format: Format) -> &'static str {
         // the boundary.
         Format::Ay => "ay",
         Format::Sid => "sid",
+        Format::Nsf => "nsf",
         // `Format` is #[non_exhaustive]: a new variant must be named here
         // before it can cross, rather than crossing as something wrong.
         _ => "unknown",
@@ -173,6 +175,7 @@ fn format_from_name(name: &str) -> Option<Format> {
         "protracker" => Some(Format::ProTracker),
         "ay" => Some(Format::Ay),
         "sid" => Some(Format::Sid),
+        "nsf" => Some(Format::Nsf),
         _ => None,
     }
 }
@@ -550,6 +553,8 @@ enum Inner {
     Ay(Box<play198x_core::player::pump::FramePump<play198x_core::player::ay::AyPlayer>>),
     #[cfg(feature = "sid")]
     Sid(Box<play198x_core::player::pump::FramePump<play198x_core::player::sid::SidPlayer>>),
+    #[cfg(feature = "nsf")]
+    Nsf(Box<play198x_core::player::pump::FramePump<play198x_core::player::nsf::NsfPlayer>>),
 }
 
 impl Inner {
@@ -560,6 +565,8 @@ impl Inner {
             Inner::Ay(pump) => pump.as_mut(),
             #[cfg(feature = "sid")]
             Inner::Sid(pump) => pump.as_mut(),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => pump.as_mut(),
         }
     }
 
@@ -568,6 +575,8 @@ impl Inner {
             Self::Module(_) | Self::Ay(_) => None,
             #[cfg(feature = "sid")]
             Self::Sid(pump) => pump.source().last_error().map(ToString::to_string),
+            #[cfg(feature = "nsf")]
+            Self::Nsf(pump) => pump.source().last_error().map(ToString::to_string),
         }
     }
 }
@@ -672,6 +681,12 @@ impl Player {
                     .map_err(|err| JsError::new(&err.to_string()))?;
                 Inner::Sid(Box::new(play198x_core::player::pump::FramePump::new(sid)))
             }
+            #[cfg(feature = "nsf")]
+            Some((play198x_core::probe::Format::Nsf, _)) => {
+                let nsf = play198x_core::player::nsf::NsfPlayer::new(bytes, song, sample_rate)
+                    .map_err(|err| JsError::new(&err.to_string()))?;
+                Inner::Nsf(Box::new(play198x_core::player::pump::FramePump::new(nsf)))
+            }
             _ => {
                 let module = play198x_core::decode::module(bytes)
                     .map_err(|err| JsError::new(&err.to_string()))?;
@@ -722,8 +737,8 @@ impl Player {
         // A paused player hands over no voices, so clear what the last call left.
         voices.fill(0.0);
         let mut at = 0;
-        let keep = |levels: [f32; VOICES]| {
-            for (voice, level) in levels.into_iter().enumerate() {
+        let mut keep = |levels: &[f32]| {
+            for (voice, &level) in levels.iter().enumerate() {
                 if let Some(slot) = voices.get_mut(voice * RENDER_QUANTUM + at) {
                     *slot = level;
                 }
@@ -731,10 +746,12 @@ impl Player {
             at += 1;
         };
         let rendered = match &mut self.inner {
-            Inner::Module(engine) => engine.render_with(out, keep),
-            Inner::Ay(pump) => pump.render_with(out, keep),
+            Inner::Module(engine) => engine.render_with(out, |it| keep(&it)),
+            Inner::Ay(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "sid")]
-            Inner::Sid(pump) => pump.render_with(out, keep),
+            Inner::Sid(pump) => pump.render_with(out, |it| keep(&it)),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => pump.render_with(out, |it| keep(&it)),
         };
         for i in 0..rendered {
             self.left[i] = self.interleaved[i * 2];
@@ -771,7 +788,7 @@ impl Player {
     /// Every voice's own samples from the last [`Self::render`], before the
     /// mix: [`Self::render_quantum`] floats for the first voice, then the
     /// next, for [`Self::voice_count`] voices. Muting doesn't silence them,
-    /// except in a SID tune.
+    /// except in a SID or NSF tune.
     #[wasm_bindgen(getter, js_name = voicesPtr)]
     #[must_use]
     pub fn voices_ptr(&self) -> *const f32 {
@@ -779,14 +796,17 @@ impl Player {
     }
 
     /// A module has four voices. A SID tune has three. A `.ay` has four: the
-    /// chip's A, B and C, then the Spectrum's own speaker.
+    /// chip's A, B and C, then the Spectrum's own speaker. An NSF tune has
+    /// five: two pulses, the triangle, noise and samples.
     #[wasm_bindgen(getter, js_name = voiceCount)]
     #[must_use]
     pub fn voice_count(&self) -> usize {
         match &self.inner {
             #[cfg(feature = "sid")]
             Inner::Sid(_) => 3,
-            _ => VOICES,
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(_) => 5,
+            _ => 4,
         }
     }
 
@@ -804,6 +824,8 @@ impl Player {
             Inner::Ay(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "sid")]
             Inner::Sid(pump) => pump.source().voice_pitch(voice),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => pump.source().voice_pitch(voice),
         };
         // A-4, at 440 Hz, is 57 semitones above C-0. The cast saturates.
         pitch.map_or(0, |hertz| {
@@ -837,6 +859,8 @@ impl Player {
             Inner::Ay(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "sid")]
             Inner::Sid(pump) => pump.set_voice_muted(voice, muted),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => pump.set_voice_muted(voice, muted),
         }
     }
 
@@ -866,6 +890,8 @@ impl Player {
             Inner::Ay(pump) => pump.elapsed_frames(),
             #[cfg(feature = "sid")]
             Inner::Sid(pump) => pump.elapsed_frames(),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => pump.elapsed_frames(),
         };
         let time =
             std::time::Duration::from_secs_f64(frames as f64 / f64::from(self.sample_rate.max(1)));
@@ -914,6 +940,8 @@ impl Player {
             Inner::Ay(_) => false,
             #[cfg(feature = "sid")]
             Inner::Sid(_) => false,
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(_) => false,
         }
     }
 
@@ -999,6 +1027,8 @@ impl Player {
             Inner::Ay(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "sid")]
             Inner::Sid(pump) => CorePlayer::position(pump.as_ref()),
+            #[cfg(feature = "nsf")]
+            Inner::Nsf(pump) => CorePlayer::position(pump.as_ref()),
         }
     }
 
@@ -1241,6 +1271,53 @@ impl SidMeta {
     #[wasm_bindgen(js_name = songCount)]
     #[must_use]
     pub fn song_count(&self) -> u16 {
+        self.inner.songs
+    }
+    #[wasm_bindgen(getter, js_name = startSong)]
+    #[must_use]
+    pub fn start_song(&self) -> usize {
+        self.inner.start_song
+    }
+}
+
+/// Header metadata for an NSF tune.
+#[cfg(feature = "nsf")]
+#[wasm_bindgen]
+pub struct NsfMeta {
+    inner: play198x_core::metadata::NsfMeta,
+}
+
+#[cfg(feature = "nsf")]
+#[wasm_bindgen(js_name = nsfMeta)]
+pub fn nsf_meta(bytes: &[u8]) -> Result<NsfMeta, JsError> {
+    let file = play198x_core::player::nsf::format::parse(bytes)
+        .map_err(|err| JsError::new(&err.to_string()))?;
+    Ok(NsfMeta {
+        inner: play198x_core::metadata::nsf_meta(&file),
+    })
+}
+
+#[cfg(feature = "nsf")]
+#[wasm_bindgen]
+impl NsfMeta {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.inner.title.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn author(&self) -> String {
+        self.inner.author.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn copyright(&self) -> String {
+        self.inner.copyright.clone()
+    }
+    #[wasm_bindgen(js_name = songCount)]
+    #[must_use]
+    pub fn song_count(&self) -> u8 {
         self.inner.songs
     }
     #[wasm_bindgen(getter, js_name = startSong)]
