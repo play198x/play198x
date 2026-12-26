@@ -26,9 +26,8 @@
 
 use super::{Player, Position};
 
-/// The most voices any format has: the AY's three channels and the Spectrum's
-/// own speaker.
-pub const VOICES: usize = 4;
+/// The most voices any format has: the NES sound chip's five channels.
+pub const VOICES: usize = 5;
 
 /// Something that produces audio exactly one frame at a time.
 ///

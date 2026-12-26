@@ -7,7 +7,7 @@ name = "play198x-core"
 # so that inverting it has to be a deliberate edit rather than an omission.
 publish = true
 version = "0.4.13"
-description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay and C64 SID tunes (playback behind the `ay` and `sid` features)."
+description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay, C64 SID and NES NSF tunes (playback behind the `ay`, `sid` and `nsf` features)."
 keywords = ["retro", "amiga", "protracker", "c64", "spectrum"]
 categories = ["multimedia", "emulators"]
 readme = "README.md"
@@ -40,6 +40,7 @@ zip = { version = "9", default-features = false, features = [
 emu198x-zilog-z80 = { version = "0.9", optional = true }
 emu198x-gi-ay-3-8910 = { version = "0.6.4", optional = true }
 emu198x-mos-6502 = { version = "0.6", optional = true }
+emu198x-ricoh-apu-2a03 = { version = "0.6.3", optional = true }
 emu198x-mos-sid-6581 = { version = "0.11", optional = true }
 
 # Amiga disk images. 0.2.3 specifically: it is the release that tells a
@@ -85,6 +86,9 @@ ay = ["dep:emu198x-zilog-z80", "dep:emu198x-gi-ay-3-8910"]
 # Callable PSID playback. Like `ay`, this is deliberately off by default so
 # image and tracker-only consumers do not acquire a CPU and sound chip.
 sid = ["dep:emu198x-mos-6502", "dep:emu198x-mos-sid-6581"]
+
+# NES music. Off by default for the same reason as `sid`.
+nsf = ["dep:emu198x-mos-6502", "dep:emu198x-ricoh-apu-2a03"]
 
 [lints]
 workspace = true

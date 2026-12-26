@@ -5,5 +5,7 @@
 pub mod c64;
 #[cfg(feature = "ay")]
 pub mod memory;
+#[cfg(feature = "nsf")]
+pub mod nes;
 #[cfg(feature = "ay")]
 pub mod spectrum;

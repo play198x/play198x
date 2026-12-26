@@ -107,6 +107,11 @@ pub fn image(bytes: &[u8], format: Format) -> Result<Image, Error> {
             what: "a SID tune is 6502 code and chip data, not a picture; use `player::sid`"
                 .to_owned(),
         }),
+        Format::Nsf => Err(Error::Decode {
+            format,
+            what: "an NSF tune is 6502 code and chip data, not a picture; use `player::nsf`"
+                .to_owned(),
+        }),
     }
 }
 
