@@ -56,6 +56,25 @@ final class PictureTests: XCTestCase {
         XCTAssertEqual(ilbm.palette, [.init(red: 0, green: 0, blue: 255), .init(red: 255, green: 255, blue: 0)])
     }
 
+    func testOpensAtariSTPictures() throws {
+        var degas = Data(count: 32_034)
+        degas[1] = 1
+        let medium = try Self.open(degas)
+        XCTAssertEqual(medium.format, "Atari ST DEGAS picture")
+        XCTAssertTrue(medium.isGuess)
+        XCTAssertEqual([medium.image.width, medium.image.height], [640, 200])
+        XCTAssertEqual([medium.pixelWidth, medium.pixelHeight], [1, 2])
+        XCTAssertEqual(medium.palette.count, 4)
+
+        // Black and white change places at every refresh.
+        var neochrome = Data(count: 32_128)
+        neochrome.replaceSubrange(6..<8, with: [0x07, 0x77])
+        neochrome.replaceSubrange(48..<52, with: [0x80, 0x01, 0x80, 0x01])
+        let moving = try Self.open(neochrome)
+        XCTAssertEqual(moving.format, "Atari ST NEOchrome picture")
+        XCTAssertEqual(moving.motion?.ranges, 1)
+    }
+
     /// The same screen with its first cell flashing.
     private static let flashing: Data = {
         var data = screen
