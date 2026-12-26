@@ -57,6 +57,8 @@ fn format_name(format: Format) -> &'static str {
         Format::ArtStudio => "art-studio",
         Format::Ilbm => "ilbm",
         Format::Anim => "anim",
+        Format::Degas => "degas",
+        Format::Neochrome => "neochrome",
         Format::ProTracker => "protracker",
         // `Format::Ay` is not behind the core's `ay` feature (identifying
         // one needs no Z80), and this crate does not enable `ay` — so
@@ -172,6 +174,8 @@ fn format_from_name(name: &str) -> Option<Format> {
         "art-studio" => Some(Format::ArtStudio),
         "ilbm" => Some(Format::Ilbm),
         "anim" => Some(Format::Anim),
+        "degas" => Some(Format::Degas),
+        "neochrome" => Some(Format::Neochrome),
         "protracker" => Some(Format::ProTracker),
         "ay" => Some(Format::Ay),
         "sid" => Some(Format::Sid),

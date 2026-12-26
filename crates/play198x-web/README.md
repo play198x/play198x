@@ -18,6 +18,8 @@ player for vintage formats.
 | Koala Painter | Commodore 64 |
 | Advanced Art Studio | Commodore 64 |
 | ILBM / IFF, including HAM and Extra Half-Brite | Commodore Amiga |
+| DEGAS and DEGAS Elite (`.pi1` to `.pc3`) | Atari ST |
+| NEOchrome (`.neo`) | Atari ST |
 | ANIM / IFF animation (operation 5, the Deluxe Paint method) | Commodore Amiga |
 | ProTracker module (`.mod`) | Commodore Amiga |
 
