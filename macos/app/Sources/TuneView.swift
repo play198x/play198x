@@ -117,6 +117,9 @@ private struct SongPicker: View {
                 }
             }
             .labelsHidden()
+            // Built with the macOS 26 SDK, the menu inherits the buttons' style
+            // and hides the song's name.
+            .labelStyle(.titleOnly)
             Button("Next Song", systemImage: "forward.end.fill") { choose(song + 1) }
                 .disabled(song == last)
                 .keyboardShortcut(.rightArrow)
