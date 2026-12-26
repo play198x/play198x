@@ -12,7 +12,7 @@ publish = false
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-play198x-core = { path = "../../../crates/play198x-core", default-features = false, features = ["ay", "sid"] }
+play198x-core = { path = "../../../crates/play198x-core", default-features = false, features = ["ay", "nsf", "sid"] }
 
 # The root workspace's lints, copied because this crate sits outside it.
 # `src/ffi.rs` alone may use unsafe code: a C interface cannot do without it.

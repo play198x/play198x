@@ -2,8 +2,8 @@
 
 A native player and inspector for retro media, written in SwiftUI over
 `play198x-core`. It shows ZX Spectrum, C64 and Amiga pictures, plays ProTracker
-modules with their channels and patterns on view, plays ZX Spectrum `.ay` and
-C64 PSID tunes with each channel on view, plays Amiga animations, and shows what
+modules with their channels and patterns on view, plays ZX Spectrum `.ay`,
+C64 PSID and NES `.nsf` tunes with each channel on view, plays Amiga animations, and shows what
 each file says about itself. It lists the files inside ZIPs, LHA
 archives and Amiga disk images. No ROM is included or needed.
 
