@@ -25,6 +25,8 @@ use play198x_core::motion::Motion;
 use play198x_core::player::Player;
 use play198x_core::player::ay::AyPlayer;
 use play198x_core::player::ay::format as ay_format;
+use play198x_core::player::nsf::NsfPlayer;
+use play198x_core::player::nsf::format as nsf_format;
 use play198x_core::player::pump::FramePump;
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format as sid_format;
@@ -53,7 +55,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 8] = [
+pub const FORMATS: [Format; 9] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -61,6 +63,7 @@ pub const FORMATS: [Format; 8] = [
     Format::ProTracker,
     Format::Ay,
     Format::Sid,
+    Format::Nsf,
     Format::Anim,
 ];
 
@@ -316,6 +319,48 @@ pub fn sid_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
     probe!(pump_player.source().last_error());
 }
 
+/// Parse an NSF file's header without running it.
+pub fn nsf_parse(bytes: &[u8]) {
+    let result = nsf_format::parse(bytes);
+    probe!(result.as_ref().map(nsf_header));
+    if let Ok(file) = &result {
+        probe!((file.is_banked(), file.chips()));
+        probe!(metadata::nsf_meta(file));
+    }
+}
+
+/// An NSF file's header fields, everything but the payload itself.
+fn nsf_header(file: &nsf_format::NsfFile) -> impl std::fmt::Debug + '_ {
+    (
+        (file.version, file.songs, file.start_song, file.region),
+        (file.load_address, file.init_address, file.play_address),
+        (&file.title, &file.author, &file.copyright),
+        (file.ntsc_period, file.pal_period, file.banks),
+        (file.chip_bits, file.data.len()),
+    )
+}
+
+/// Run an NSF tune's init routine, then `frames` play calls: some direct, the
+/// rest through the frame pump.
+pub fn nsf_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
+    let result = NsfPlayer::new(bytes, song, rate);
+    crate::common::probe_err(&result);
+    let Ok(mut player) = result else {
+        return;
+    };
+    probe!(nsf_header(&player.file));
+    let direct = frames / 2;
+    for _ in 0..direct {
+        probe!(player.frame());
+        probe!(player.last_error());
+    }
+    // A frame's worth at 60Hz; a slower tune just stops a little short.
+    let per_frame = (rate as usize / 60).max(1);
+    let mut pump_player = FramePump::new(player);
+    pump(&mut pump_player, per_frame * (frames - direct));
+    probe!(pump_player.source().last_error());
+}
+
 /// Ask a player for `frames` stereo frames a quantum at a time, then for some
 /// while paused.
 pub fn pump(player: &mut impl Player, frames: usize) {
@@ -393,6 +438,11 @@ pub fn play_any(bytes: &[u8]) {
             let song = sid_format::parse(bytes)
                 .map_or(0, |file| usize::from(file.start_song.saturating_sub(1)));
             sid_play(bytes, song, 22_050, 2);
+        }
+        Format::Nsf => {
+            nsf_parse(bytes);
+            let song = nsf_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
+            nsf_play(bytes, song, 22_050, 2);
         }
         _ => {}
     }
