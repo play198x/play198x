@@ -18,7 +18,7 @@ or sound chip.
 [play198x.github.io](https://play198x.github.io) is a page that *is* the
 player: drop a file on it and it draws or plays in the browser. It reads ZX
 Spectrum SCREEN$ and `.ay`, Commodore 64 Koala Paint, Art Studio and PSID, Amiga IFF
-ILBM, and ProTracker MOD. An `.ay` tune's own Z80 code runs against Emu198x's
+ILBM, Atari ST DEGAS and NEOchrome, and ProTracker MOD. An `.ay` tune's own Z80 code runs against Emu198x's
 published CPU and AY crates on a ROM-free 128K Spectrum host, including its
 beeper, subtunes, memory paging and AY register reads. A callable PSID's 6502
 code runs against Emu198x's SID core; RSID, self-driven, multi-SID and

@@ -156,6 +156,8 @@ fn opens(format: Format, bytes: &[u8]) -> bool {
         | Format::Koala
         | Format::ArtStudio
         | Format::Ilbm
+        | Format::Degas
+        | Format::Neochrome
         | Format::Anim => true,
         _ => false,
     }
@@ -167,6 +169,8 @@ fn name(format: Format) -> &'static CStr {
         Format::Koala => c"C64 Koala picture",
         Format::ArtStudio => c"C64 Art Studio picture",
         Format::Ilbm => c"Amiga ILBM picture",
+        Format::Degas => c"Atari ST DEGAS picture",
+        Format::Neochrome => c"Atari ST NEOchrome picture",
         Format::ProTracker => c"ProTracker module",
         Format::Ay => c"ZX Spectrum .ay tune",
         Format::Nsf => c"NES tune",
