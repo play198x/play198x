@@ -164,6 +164,36 @@ fn a_sid_file_crosses_the_probe_boundary_by_name() {
 }
 
 #[wasm_bindgen_test]
+fn an_nsf_tune_plays_through_five_voices() {
+    // init: STA $4000 = $BF, $4002 = $FD, $4003 = 0; RTS. play: that RTS.
+    let mut bytes = vec![0; 0x80];
+    bytes[..8].copy_from_slice(b"NESM\x1a\x01\x02\x02");
+    bytes[8..14].copy_from_slice(&[0x00, 0x80, 0x00, 0x80, 0x0f, 0x80]);
+    bytes[0x0e..0x12].copy_from_slice(b"Tune");
+    bytes.extend([
+        0xa9, 0xbf, 0x8d, 0x00, 0x40, 0xa9, 0xfd, 0x8d, 0x02, 0x40, 0xa9, 0x00, 0x8d, 0x03, 0x40,
+        0x60,
+    ]);
+    let probed = play198x_web::probe(&bytes).expect("an NSF header");
+    assert_eq!(probed.format(), "nsf");
+    let meta = play198x_web::nsf_meta(&bytes).expect("an NSF header");
+    assert_eq!((meta.title().as_str(), meta.song_count()), ("Tune", 2));
+    assert_eq!(meta.start_song(), 1);
+
+    let mut player = play198x_web::Player::new(&bytes, 0, 48_000).expect("a playable tune");
+    assert_eq!(player.voice_count(), 5);
+    for _ in 0..20 {
+        player.render(128);
+    }
+    assert_eq!(player.voice_note(0), 58, "A-4");
+    assert_eq!(player.voice_note(1), 0);
+    assert!(!player.seek_order(0));
+
+    bytes[0x7b] = 1;
+    assert!(play198x_web::Player::new(&bytes, 0, 48_000).is_err());
+}
+
+#[wasm_bindgen_test]
 fn an_ay_file_probes_as_certain_even_though_this_shell_cannot_play_it() {
     let probed = play198x_web::probe(&ay_header()).expect("a full-length ZXAY/EMUL header");
     assert_eq!(probed.format(), "ay");
@@ -540,7 +570,7 @@ fn a_voice_can_be_seen_named_and_muted() {
     assert_eq!(player.voice_count(), 4);
     player.render(128);
     let voices = player.debug_voices();
-    assert_eq!(voices.len(), 4 * 128);
+    assert_eq!(voices.len(), 5 * 128, "room for the most any tune has");
     let loud = |voice: usize| voices[voice * 128..][..128].iter().any(|&it| it != 0.0);
     assert!(loud(0) && !loud(1), "only the first channel has a note");
     assert_eq!(player.voice_sample(0), 1);

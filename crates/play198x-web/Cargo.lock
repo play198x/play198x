@@ -96,6 +96,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu198x-ricoh-apu-2a03"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81832a239c1e9273d65d54378ffe54623f906f4a866a80c796939c8841887c47"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "emu198x-zilog-z80"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -329,6 +338,7 @@ dependencies = [
  "emu198x-gi-ay-3-8910",
  "emu198x-mos-6502",
  "emu198x-mos-sid-6581",
+ "emu198x-ricoh-apu-2a03",
  "emu198x-zilog-z80",
  "format198x-commodore-amiga-adf",
  "format198x-commodore-amiga-ilbm",
@@ -344,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "play198x-web"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "play198x-core",
  "wasm-bindgen",
