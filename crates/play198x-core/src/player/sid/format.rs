@@ -1,5 +1,6 @@
 //! PSID/RSID container parsing. Playback policy lives one level up.
 
+use crate::player::text::text;
 use emu198x_mos_sid_6581::SidModel;
 
 const V1_HEADER_LEN: usize = 0x76;
@@ -233,26 +234,4 @@ fn be16(bytes: &[u8], at: usize) -> Result<u16, SidError> {
 fn be32(bytes: &[u8], at: usize) -> Result<u32, SidError> {
     let quad = bytes.get(at..at + 4).ok_or(SidError::Truncated)?;
     Ok(u32::from_be_bytes([quad[0], quad[1], quad[2], quad[3]]))
-}
-fn text(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .take_while(|&&b| b != 0)
-        .map(|&b| windows_1252(b))
-        .collect::<String>()
-        .trim_end()
-        .to_owned()
-}
-
-fn windows_1252(byte: u8) -> char {
-    const C1: [char; 32] = [
-        '€', '\u{0081}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{008d}', 'Ž',
-        '\u{008f}', '\u{0090}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ',
-        '\u{009d}', 'ž', 'Ÿ',
-    ];
-    if (0x80..=0x9f).contains(&byte) {
-        C1[usize::from(byte - 0x80)]
-    } else {
-        char::from(byte)
-    }
 }

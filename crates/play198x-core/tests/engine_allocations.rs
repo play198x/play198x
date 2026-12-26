@@ -100,6 +100,37 @@ fn rendering_allocates_nothing() {
     ay_render_allocates_nothing();
     #[cfg(feature = "sid")]
     sid_render_allocates_nothing();
+    #[cfg(feature = "nsf")]
+    nsf_render_allocates_nothing();
+}
+
+#[cfg(feature = "nsf")]
+fn nsf_render_allocates_nothing() {
+    use play198x_core::player::Player;
+    use play198x_core::player::nsf::NsfPlayer;
+    use play198x_core::player::pump::{FramePump, FrameSource};
+
+    // init: RTS. play: hold a note on the first pulse, then RTS.
+    let code = [
+        0x60, 0xa9, 0xbf, 0x8d, 0x00, 0x40, 0xa9, 0xfd, 0x8d, 0x02, 0x40, 0xa9, 0x00, 0x8d, 0x03,
+        0x40, 0x60,
+    ];
+    let mut bytes = vec![0u8; 0x80];
+    bytes[..8].copy_from_slice(b"NESM\x1a\x01\x01\x01");
+    bytes[8..14].copy_from_slice(&[0x00, 0x80, 0x00, 0x80, 0x01, 0x80]);
+    // The longest wait between calls that the header can ask for.
+    bytes[0x6e..0x70].copy_from_slice(&[0xff, 0xff]);
+    bytes.extend_from_slice(&code);
+
+    let mut pump = FramePump::new(NsfPlayer::new(&bytes, 0, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    for _ in 0..3 {
+        start_counting();
+        pump.render(&mut buf);
+        assert_eq!(stop_counting(), 0, "an NSF render must not allocate");
+    }
+    assert!(pump.source().samples_per_frame() > 3_000);
+    assert!(buf.iter().any(|sample| sample.abs() > 0.05));
 }
 
 #[cfg(feature = "sid")]

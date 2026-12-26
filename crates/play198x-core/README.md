@@ -2,8 +2,8 @@
 
 Open, identify and render retro media: Sinclair Spectrum, Commodore 64 and
 Commodore Amiga images (including HAM and Extra Half-Brite), Amiga ANIM
-animations, ProTracker modules, Spectrum `.ay` tunes, and callable ROM-free PSID
-tunes (playback behind the `ay` and `sid` features).
+animations, ProTracker modules, Spectrum `.ay` tunes, callable ROM-free PSID tunes,
+and NES `.nsf` tunes (playback behind the `ay`, `sid` and `nsf` features).
 
 The library takes a path, works out what the bytes are, and hands back either an
 RGBA image or a module you can play. It is the engine underneath the Play198x
@@ -35,12 +35,13 @@ palette lookups those crates deliberately do not do, and the ProTracker engine.
 
 ## What it does not do
 
-No user interface, no audio device, no async. NSF and SAP are not here. AY and
-SID are the code-driven exceptions:
+No user interface, no audio device, no async. SAP is not here. AY, SID and NSF
+are the code-driven exceptions:
 identifying an `.ay` needs no chip at all (see "What it does"), and playing
 one — a virtual 128K Spectrum running the tune's own Z80 code, driving an
 AY-3-8910 — lives here behind the optional `ay` feature. Callable PSID uses
-Emu198x's published 6502 and SID cores behind `sid`; both are off by default so
+Emu198x's published 6502 and SID cores behind `sid`, and NSF its 6502 and NES
+sound chip behind `nsf`, for tunes that need no extra sound chip. All are off by default so
 a picture consumer acquires neither CPU nor sound chip.
 Animation formats other than ANIM operation 5 are not here either.
 

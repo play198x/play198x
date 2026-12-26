@@ -14,6 +14,7 @@
 //! | ANIM | `FORM` at 0 and `ANIM` at 8 | [`Confidence::Certain`] |
 //! | `.ay` | `ZXAY` at 0, `EMUL` at 4, and at least [`AY_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | PSID/RSID | `PSID` or `RSID` at 0 and at least [`SID_MIN_LEN`] bytes | [`Confidence::Certain`] |
+//! | NSF | `NESM` and a 0x1A byte at 0 and at least [`NSF_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | Koala | load address `0x6000` **and** length 10,003 | [`Confidence::Certain`] |
 //! | Art Studio | load address `0x2000` **and** length 9,002..=9,009 | [`Confidence::Probable`] |
 //! | SCR | length exactly 6,912, and nothing above matched | [`Confidence::Probable`] |
@@ -81,6 +82,9 @@ pub enum Format {
     /// Commodore SID tune container. Identification is always available;
     /// callable playback is behind the optional `sid` feature.
     Sid,
+    /// NES Sound Format tune: a game's own 6502 music code. Playing one
+    /// needs the `nsf` feature; identifying one does not.
+    Nsf,
     /// Amiga IFF animation: an ILBM frame followed by delta frames. Played
     /// with [`crate::anim::Animation`], not decoded as a still.
     ///
@@ -117,6 +121,9 @@ pub const AY_MIN_LEN: usize = 20;
 /// Shortest complete SID v1 header. Later versions carry six more bytes, but
 /// their parser validates that after identification has named the container.
 pub const SID_MIN_LEN: usize = 0x76;
+
+/// An NSF header. A file this short holds no music code.
+pub const NSF_MIN_LEN: usize = 0x80;
 
 /// Work out what `bytes` are.
 ///
@@ -158,6 +165,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 
     if bytes.len() >= SID_MIN_LEN && matches!(&bytes[0..4], b"PSID" | b"RSID") {
         return Some((Format::Sid, Confidence::Certain));
+    }
+
+    if bytes.len() >= NSF_MIN_LEN && bytes.starts_with(b"NESM\x1a") {
+        return Some((Format::Nsf, Confidence::Certain));
     }
 
     // Two independent facts each. A C64 file's first two bytes are the load
