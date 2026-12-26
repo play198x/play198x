@@ -37,14 +37,18 @@ final class Tune: @unchecked Sendable {
 
     var isModule: Bool { info.kind == P198_KIND_MODULE }
 
-    /// Zero when the file does not say, as SID files never do.
+    /// Zero when the file does not say, as SID and NES files never do.
     var duration: Double { Double(info.duration_ms) / 1_000 }
 
     var status: P198Status { p198_tune_status(handle) }
 
     func channelName(_ channel: Int) -> String {
-        guard info.kind == P198_KIND_AY else { return "\(channel + 1)" }
-        return ["A", "B", "C", "Speaker"][min(channel, 3)]
+        let names = switch info.kind {
+        case P198_KIND_AY: ["A", "B", "C", "Speaker"]
+        case P198_KIND_NSF: ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Samples"]
+        default: [String]()
+        }
+        return names.indices.contains(channel) ? names[channel] : "\(channel + 1)"
     }
 
     /// Another song from this file, or this one again, paused at its start.

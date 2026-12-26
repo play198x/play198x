@@ -215,13 +215,19 @@ private struct ChannelStrip: View {
                 let _ = player.seeks
                 let (note, sample) = sounding
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(name).foregroundStyle(.secondary)
-                        Text(note)
-                        Spacer()
-                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .foregroundStyle(isMuted ? .primary : .tertiary)
+                    let name = Text(name).foregroundStyle(.secondary)
+                    // Always as wide as a note, so that the layout holds still.
+                    let note = Text(note.padding(toLength: max(note.count, 3), withPad: " ", startingAt: 0))
+                    let speaker = Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .foregroundStyle(isMuted ? .primary : .tertiary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { name; note; Spacer(minLength: 0); speaker }
+                        VStack(alignment: .leading, spacing: 2) {
+                            name
+                            HStack { note; Spacer(minLength: 0); speaker }
+                        }
                     }
+                    .lineLimit(1)
                     .font(.caption.monospaced())
                     Wave(samples: player.wave(channel: channel, count: Wave.width * 2))
                     if player.tune.isModule {
@@ -250,13 +256,15 @@ private struct ChannelStrip: View {
 
     private var spoken: String {
         let name = player.tune.channelName(channel)
-        return name == "Speaker" ? "the speaker" : "channel \(name)"
+        if name.count == 1 { return "channel \(name)" }
+        return name.hasPrefix("Pulse") ? name.lowercased() : "the \(name.lowercased())"
     }
 
     private var sounding: (note: String, sample: String) {
         let position = player.position
-        let samples = [position.samples.0, position.samples.1, position.samples.2, position.samples.3]
-        let notes = [position.notes.0, position.notes.1, position.notes.2, position.notes.3]
+        let (s, n) = (position.samples, position.notes)
+        let samples = [s.0, s.1, s.2, s.3, s.4]
+        let notes = [n.0, n.1, n.2, n.3, n.4]
         if !player.tune.isModule {
             return (notes.indices.contains(channel) ? Notes.name(midi: notes[channel]) : "", "")
         }
@@ -369,13 +377,21 @@ private struct TuneDetails: View {
     let tune: Tune
     let sounding: Set<Int>
 
+    private var commentLabel: String {
+        switch tune.info.kind {
+        case P198_KIND_SID: "Released"
+        case P198_KIND_NSF: "Copyright"
+        default: "Notes"
+        }
+    }
+
     var body: some View {
         Form {
             Section("Details") {
                 LabeledContent("Format", value: tune.format)
                 if !tune.author.isEmpty { LabeledContent("Author", value: tune.author) }
                 if !tune.comment.isEmpty {
-                    LabeledContent(tune.info.kind == P198_KIND_SID ? "Released" : "Notes", value: tune.comment)
+                    LabeledContent(commentLabel, value: tune.comment)
                 }
                 LabeledContent("Length", value: length)
                 if tune.info.songs > 1 { LabeledContent("Songs", value: "\(tune.info.songs)") }

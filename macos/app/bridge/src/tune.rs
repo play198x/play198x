@@ -10,7 +10,7 @@ use play198x_core::player::pump::{FramePump, FrameSource};
 
 use crate::song::{Song, Source};
 
-pub const CHANNELS: usize = 4;
+pub const CHANNELS: usize = 5;
 /// Frames of history, over a second at 48 kHz. Bluetooth speakers can be a
 /// good part of that behind.
 const HISTORY: usize = 65_536;
@@ -31,36 +31,46 @@ pub struct Moment {
 }
 
 impl Moment {
-    fn new(position: ModulePosition, elapsed: u64, channels: [Option<Channel>; CHANNELS]) -> Self {
+    fn new(position: ModulePosition, elapsed: u64, channels: [Option<Channel>; 4]) -> Self {
         let byte = |value: usize| u8::try_from(value).unwrap_or(u8::MAX);
         Self {
             order: byte(position.order),
             pattern: byte(position.pattern),
             row: byte(position.row),
             elapsed,
-            channels: channels.map(|channel| {
+            channels: std::array::from_fn(|channel| {
+                let channel = channels.get(channel).copied().flatten();
                 channel.map_or((0, 0), |it| (byte(it.sample + 1), byte(it.note + 1)))
             }),
         }
     }
 
-    /// Two words: 40 bits of time last 264 days, and eight bytes of channels.
-    fn pack(self) -> (u64, u64) {
+    /// Three words: 40 bits of time, which last 264 days, with the place, then
+    /// ten bytes of channels.
+    fn pack(self) -> [u64; 3] {
         let place = u64::from_be_bytes([0, 0, 0, 0, 0, self.order, self.pattern, self.row]);
-        let [a, b, c, d] = self.channels;
+        let [a, b, c, d, e] = self.channels;
         let channels = u64::from_be_bytes([a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1]);
-        (self.elapsed << 24 | place, channels)
+        let last = u64::from(u16::from_be_bytes([e.0, e.1]));
+        [self.elapsed << 24 | place, channels, last]
     }
 
-    fn unpack(place: u64, channels: u64) -> Self {
+    fn unpack([place, channels, last]: [u64; 3]) -> Self {
         let [.., order, pattern, row] = place.to_be_bytes();
         let c = channels.to_be_bytes();
+        let [.., sample, note] = last.to_be_bytes();
         Self {
             order,
             pattern,
             row,
             elapsed: place >> 24,
-            channels: [(c[0], c[1]), (c[2], c[3]), (c[4], c[5]), (c[6], c[7])],
+            channels: [
+                (c[0], c[1]),
+                (c[2], c[3]),
+                (c[4], c[5]),
+                (c[6], c[7]),
+                (sample, note),
+            ],
         }
     }
 }
@@ -99,8 +109,8 @@ impl Voices for Engine {
         self.set_muted(channel, muted);
     }
 
-    fn voices(&mut self, out: &mut [f32], each: impl FnMut([f32; CHANNELS])) {
-        self.render_with(out, each);
+    fn voices(&mut self, out: &mut [f32], mut each: impl FnMut([f32; CHANNELS])) {
+        self.render_with(out, |[a, b, c, d]| each([a, b, c, d, 0.0]));
     }
 
     fn now(&self) -> Moment {
@@ -157,10 +167,10 @@ pub struct Transport {
     sample_rate: u32,
     /// Frames rendered since the tune opened.
     written: AtomicU64,
-    /// Each frame's four channels, a signed byte each.
-    waves: Box<[AtomicU32]>,
+    /// Each frame's channels, a signed byte each.
+    waves: Box<[AtomicU64]>,
     /// Each block's packed `Moment`.
-    moments: Box<[(AtomicU64, AtomicU64)]>,
+    moments: Box<[[AtomicU64; 3]]>,
 }
 
 impl Transport {
@@ -177,7 +187,7 @@ impl Transport {
             timing: song.timing,
             sample_rate: sample_rate.max(1),
             written: AtomicU64::new(0),
-            waves: (0..HISTORY).map(|_| AtomicU32::new(0)).collect(),
+            waves: (0..HISTORY).map(|_| AtomicU64::new(0)).collect(),
             moments: (0..HISTORY / BLOCK).map(|_| Default::default()).collect(),
         }
     }
@@ -240,11 +250,8 @@ impl Transport {
             Ok(0) => Moment::default(),
             Ok(frame) => {
                 let block = (frame - 1) as usize / BLOCK % self.moments.len();
-                let (place, channels) = &self.moments[block];
-                Moment::unpack(
-                    place.load(Ordering::Relaxed),
-                    channels.load(Ordering::Relaxed),
-                )
+                let words = self.moments[block].each_ref();
+                Moment::unpack(words.map(|word| word.load(Ordering::Relaxed)))
             }
         }
     }
@@ -294,6 +301,14 @@ impl Transport {
                     Status::Going
                 }
             }
+            Source::Nsf(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.source().last_error().is_some() {
+                    Status::Failed
+                } else {
+                    Status::Going
+                }
+            }
             Source::Sid(pump) => {
                 self.record(pump.as_mut(), out);
                 if pump.source().last_error().is_some() {
@@ -321,15 +336,15 @@ impl Transport {
             let (block, next) = rest.split_at_mut(room.min(rest.len()));
             let start = written;
             player.voices(block, |voices| {
-                let bytes = voices.map(|voice| (voice * 127.0) as i8 as u8);
-                self.waves[written as usize % HISTORY]
-                    .store(u32::from_le_bytes(bytes), Ordering::Relaxed);
+                let [a, b, c, d, e] = voices.map(|voice| (voice * 127.0) as i8 as u8);
+                let bytes = u64::from_le_bytes([a, b, c, d, e, 0, 0, 0]);
+                self.waves[written as usize % HISTORY].store(bytes, Ordering::Relaxed);
                 written += 1;
             });
-            let (place, channels) = player.now().pack();
             let slot = &self.moments[start as usize / BLOCK % self.moments.len()];
-            slot.0.store(place, Ordering::Relaxed);
-            slot.1.store(channels, Ordering::Relaxed);
+            for (word, value) in slot.iter().zip(player.now().pack()) {
+                word.store(value, Ordering::Relaxed);
+            }
             rest = next;
             if written == start {
                 rest.fill(0.0);
@@ -461,5 +476,64 @@ mod tests {
         let mut out = [1.0; 1_024];
         transport.render(&mut source, &mut out);
         assert_eq!((transport.status(), out), (2, [0.0; 1_024]));
+    }
+
+    #[test]
+    fn an_nes_tune_reports_five_voices() {
+        // init: hold 440 Hz on the first pulse and start a sample on the
+        // fifth channel; RTS. play: that RTS.
+        let writes = [
+            (0x00, 0xbf),
+            (0x02, 0xfd),
+            (0x03, 0x00),
+            (0x10, 0x4f),
+            (0x12, 0x00),
+            (0x13, 0x01),
+            (0x15, 0x11),
+        ];
+        let mut code: Vec<u8> = writes
+            .iter()
+            .flat_map(|&(register, value)| [0xa9, value, 0x8d, register, 0x40])
+            .collect();
+        let play_at = code.len() as u8;
+        code.push(0x60);
+        code.resize(0x4000, 0);
+        code.extend([
+            0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0, 0, 0, 0,
+        ]);
+        let mut bytes = vec![0; 0x80];
+        bytes[..8].copy_from_slice(b"NESM\x1a\x01\x01\x01");
+        bytes[8..14].copy_from_slice(&[0x00, 0x80, 0x00, 0x80, play_at, 0x80]);
+        bytes.extend(code);
+
+        let (transport, mut source) = play(bytes.clone(), Format::Nsf, None);
+        for _ in 0..20 {
+            transport.render(&mut source, &mut [0.0; 1_024]);
+        }
+        let quiet = (0, 0);
+        assert_eq!(
+            transport.moment(0).channels,
+            [(0, 69), quiet, quiet, quiet, quiet]
+        );
+        let moving = |channel| {
+            let mut wave = [0; 256];
+            transport.wave(0, channel, &mut wave);
+            wave.iter().max() > wave.iter().min()
+        };
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(moving),
+            [true, false, false, false, true]
+        );
+
+        bytes[0x7b] = 1;
+        assert!(!song::nsf_opens(&bytes));
+        let refused = song::open(bytes.into(), Format::Nsf, None, 48_000).err();
+        assert_eq!(
+            refused.as_deref(),
+            Some(
+                "This tune needs the extra Konami VRC6 sound chip from its game's cartridge, \
+                 which Play198x can't play yet."
+            )
+        );
     }
 }

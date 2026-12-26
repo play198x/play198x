@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use play198x_core::decode;
 use play198x_core::engine::{Engine, Timing};
-use play198x_core::metadata::{ay_meta, module_meta, sid_meta};
+use play198x_core::metadata::{ay_meta, module_meta, nsf_meta, sid_meta};
 use play198x_core::player::ay::{AyPlayer, format as ay};
+use play198x_core::player::nsf::NsfPlayer;
+use play198x_core::player::nsf::format::{self as nsf, NsfError};
 use play198x_core::player::pump::FramePump;
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format::{self as sid, Kind, SidError, SidFile};
@@ -18,6 +20,7 @@ const AY_FRAME: Duration = Duration::from_millis(20);
 pub enum Source {
     Module(Box<Engine>),
     Ay(Box<FramePump<AyPlayer>>),
+    Nsf(Box<FramePump<NsfPlayer>>),
     Sid(Box<FramePump<SidPlayer>>),
 }
 
@@ -121,6 +124,23 @@ pub fn open(
             let pump = Box::new(FramePump::new(player));
             (Source::Sid(pump), about, index, None)
         }
+        Format::Nsf => {
+            let file = nsf::parse(&bytes).map_err(nsf_message)?;
+            let meta = nsf_meta(&file);
+            let index = index.unwrap_or(meta.start_song);
+            let player = NsfPlayer::new(&bytes, index, sample_rate).map_err(nsf_message)?;
+            let about = About {
+                format: "NES tune".to_owned(),
+                title: meta.title,
+                author: meta.author,
+                comment: meta.copyright,
+                songs: vec![String::new(); usize::from(meta.songs)],
+                channels: 5,
+                ..About::default()
+            };
+            let pump = Box::new(FramePump::new(player));
+            (Source::Nsf(pump), about, index, None)
+        }
         _ => return Err("Play198x can't play this file.".to_owned()),
     };
     Ok(Song {
@@ -142,6 +162,27 @@ pub fn sid_opens(bytes: &[u8]) -> bool {
             && file.second_sid_address == 0
             && file.third_sid_address == 0
     })
+}
+
+/// Whether an NES tune needs only the chip inside the console.
+pub fn nsf_opens(bytes: &[u8]) -> bool {
+    nsf::parse(bytes).is_ok_and(|file| file.chip_bits == 0)
+}
+
+fn nsf_message(error: NsfError) -> String {
+    match error {
+        NsfError::NeedsChips(chips) => format!(
+            "This tune needs the extra {} sound chip from its game's cartridge, \
+             which Play198x can't play yet.",
+            chips.join(" and ")
+        ),
+        NsfError::UnsupportedFeature(what) => {
+            format!("This tune needs {what}, which Play198x can't play yet.")
+        }
+        NsfError::NoSuchSong => "There is no such song in this file.".to_owned(),
+        NsfError::Stopped => "This tune's own program stops before it plays.".to_owned(),
+        _ => "This NSF file is damaged, or newer than Play198x knows.".to_owned(),
+    }
 }
 
 fn ay_message(error: ay::AyError) -> String {

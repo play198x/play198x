@@ -75,6 +75,8 @@ typedef enum {
     /// Four channels: the AY chip's three, then the Spectrum's speaker.
     P198_KIND_AY = 1,
     P198_KIND_SID = 2,
+    /// Five channels: two pulses, the triangle, noise and samples.
+    P198_KIND_NSF = 3,
 } P198TuneKind;
 
 typedef struct {
@@ -102,8 +104,8 @@ typedef struct {
     /// The sample and note each channel is sounding. Both count from 1, with
     /// zero for a quiet channel; notes run from C-1 to B-3. A chip tune has no
     /// samples, and its notes are MIDI's, with A-4 at 69.
-    uint8_t samples[4];
-    uint8_t notes[4];
+    uint8_t samples[5];
+    uint8_t notes[5];
 } P198Position;
 
 /// One channel's entry in one row. The note and sample are zero when empty.

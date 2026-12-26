@@ -136,6 +136,36 @@ final class TuneTests: XCTestCase {
         }
     }
 
+    /// Three songs, starting with the second, that hold A-4 on the first pulse.
+    static func nsf(chips: UInt8 = 0) -> Data {
+        func text(_ text: String) -> [UInt8] { text.utf8 + Array(repeating: 0, count: 32 - text.utf8.count) }
+        var bytes = Array("NESM".utf8) + [0x1A, 1, 3, 2, 0, 0x80, 0, 0x80, 15, 0x80]
+        bytes += text("Pulse") + text("Nobody") + text("2026 Nobody")
+        bytes += Array(repeating: 0, count: 13) + [chips] + Array(repeating: 0, count: 4)
+        for (register, value) in [(0, 0xBF), (2, 0xFD), (3, 0)] as [(UInt8, UInt8)] {
+            bytes += [0xA9, value, 0x8D, register, 0x40]
+        }
+        return Data(bytes + [0x60])
+    }
+
+    @MainActor func testPlaysAnNESTune() throws {
+        let tune = try openTune(Self.nsf(), name: "test.nsf")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Pulse", "Nobody", "2026 Nobody"])
+        XCTAssertEqual(tune.format, "NES tune")
+        XCTAssertEqual([tune.info.songs, tune.info.song, tune.info.channels], [3, 1, 5])
+        XCTAssertEqual((0..<5).map(tune.channelName), ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Samples"])
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_600).max() ?? 0, 0.01)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.0), "A-4")
+        XCTAssertEqual(Notes.name(midi: player.position.notes.2), "")
+
+        XCTAssertThrowsError(try openTune(Self.nsf(chips: 1), name: "test.nsf")) {
+            XCTAssertTrue($0.localizedDescription.contains("Konami VRC6"))
+        }
+    }
+
     func testWritesPatternsAsTrackersDo() throws {
         let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(Notes.text(tune.cell(pattern: 0, row: 16, channel: 0)), "C-2 01 ···")

@@ -84,7 +84,7 @@ final class TunePlayer {
                 if !hasEnded { problem = "This song's own program went wrong, so it can't go on." }
             }
             let samples = position.samples
-            let now = Set([samples.0, samples.1, samples.2, samples.3].filter { $0 > 0 }.map { Int($0) - 1 })
+            let now = Set([samples.0, samples.1, samples.2, samples.3, samples.4].filter { $0 > 0 }.map { Int($0) - 1 })
             let shown = isPlaying ? now : []
             if sounding != shown { sounding = shown }
             try? await Task.sleep(for: .milliseconds(50))
