@@ -128,7 +128,7 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
         return Err("Play198x doesn't recognise this file.".to_owned());
     };
     match format {
-        Format::ProTracker | Format::Ay | Format::Nsf | Format::Sid => {
+        Format::ProTracker | Format::Ay | Format::Nsf | Format::Sid | Format::Ym => {
             song::open(bytes.into(), format, None, sample_rate)
                 .map(|song| Opened::Tune(Box::new(song)))
         }
@@ -150,6 +150,7 @@ fn opens(format: Format, bytes: &[u8]) -> bool {
     match format {
         Format::Sid => song::sid_opens(bytes),
         Format::Nsf => song::nsf_opens(bytes),
+        Format::Ym => song::ym_opens(bytes),
         Format::ProTracker
         | Format::Ay
         | Format::Scr
@@ -175,6 +176,7 @@ fn name(format: Format) -> &'static CStr {
         Format::Ay => c"ZX Spectrum .ay tune",
         Format::Nsf => c"NES tune",
         Format::Sid => c"C64 SID tune",
+        Format::Ym => c"YM tune",
         Format::Anim => c"Amiga animation",
         _ => c"Newer format",
     }

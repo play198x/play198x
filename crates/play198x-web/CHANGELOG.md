@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- `Player` plays YM tunes (`.ym`), which most Atari ST music is kept as, with
+  `voiceCount` 3. `seek` works on them, as it does on modules.
+- `ymMeta` reads a tune's title, author, comment and length.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

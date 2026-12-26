@@ -75,10 +75,21 @@ impl Moment {
     }
 }
 
+/// Where a seek is to start playing from.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a box would be freed on the audio thread"
+)]
+enum Start {
+    Module(Checkpoint),
+    /// Frames from the start of a YM tune.
+    Ym(u64),
+}
+
 /// A seek the interface asked for.
 #[derive(Default)]
 struct Seek {
-    waiting: Option<Checkpoint>,
+    waiting: Option<Start>,
     /// Where the latest seek went, shown until its sound is heard.
     target: Option<Moment>,
     /// The frame it was taken up at.
@@ -160,9 +171,10 @@ pub struct Transport {
     muted: AtomicU32,
     status: AtomicU8,
     seek: Mutex<Seek>,
-    /// Only modules can seek: a chip tune is a program, and would have to run
-    /// from the start to get anywhere.
+    /// Modules can seek, and YM tunes, which are recordings. Any other chip
+    /// tune is a program, and would have to run from the start to get anywhere.
     seeker: Option<Seeker>,
+    is_ym: bool,
     timing: Option<Timing>,
     sample_rate: u32,
     /// Frames rendered since the tune opened.
@@ -184,6 +196,7 @@ impl Transport {
                 Source::Module(engine) => Some(engine.seeker()),
                 _ => None,
             },
+            is_ym: matches!(song.source, Source::Ym(_)),
             timing: song.timing,
             sample_rate: sample_rate.max(1),
             written: AtomicU64::new(0),
@@ -210,21 +223,34 @@ impl Transport {
         self.muted.store(channels, Ordering::Relaxed);
     }
 
-    /// Go to a time in a module. Walks there on this thread.
+    /// Go to a time in a module or YM tune. Walks through a module on this
+    /// thread.
     pub fn seek(&self, time: Duration) {
-        let (Some(seeker), Some(timing)) = (&self.seeker, self.timing) else {
+        let Some(timing) = self.timing else {
             return;
         };
         let frames =
             time.min(timing.duration).as_nanos() * u128::from(self.sample_rate) / 1_000_000_000;
-        let checkpoint = seeker.at(u64::try_from(frames).unwrap_or(0));
-        let target = Moment::new(
-            checkpoint.position(),
-            checkpoint.elapsed_frames(),
-            checkpoint.channels(),
-        );
+        let frames = u64::try_from(frames).unwrap_or(0);
+        let (start, target) = if let Some(seeker) = &self.seeker {
+            let checkpoint = seeker.at(frames);
+            let target = Moment::new(
+                checkpoint.position(),
+                checkpoint.elapsed_frames(),
+                checkpoint.channels(),
+            );
+            (Start::Module(checkpoint), target)
+        } else if self.is_ym {
+            let target = Moment {
+                elapsed: frames,
+                ..Moment::default()
+            };
+            (Start::Ym(frames), target)
+        } else {
+            return;
+        };
         *self.seek.lock().unwrap_or_else(PoisonError::into_inner) = Seek {
-            waiting: Some(checkpoint),
+            waiting: Some(start),
             target: Some(target),
             from: u64::MAX,
         };
@@ -284,11 +310,8 @@ impl Transport {
     pub fn render(&self, source: &mut Source, out: &mut [f32]) {
         let status = match source {
             Source::Module(engine) => {
-                if let Ok(mut seek) = self.seek.try_lock()
-                    && let Some(checkpoint) = seek.waiting.take()
-                {
+                if let Some(Start::Module(checkpoint)) = self.take_seek() {
                     engine.jump(&checkpoint);
-                    seek.from = self.written.load(Ordering::Relaxed);
                 }
                 self.record(engine.as_mut(), out);
                 Status::Going
@@ -300,6 +323,13 @@ impl Transport {
                 } else {
                     Status::Going
                 }
+            }
+            Source::Ym(pump) => {
+                if let Some(Start::Ym(frames)) = self.take_seek() {
+                    pump.seek(frames);
+                }
+                self.record(pump.as_mut(), out);
+                Status::Going
             }
             Source::Nsf(pump) => {
                 self.record(pump.as_mut(), out);
@@ -319,6 +349,14 @@ impl Transport {
             }
         };
         self.status.store(status as u8, Ordering::Relaxed);
+    }
+
+    /// The seek that is waiting, unless the interface is touching it.
+    fn take_seek(&self) -> Option<Start> {
+        let mut seek = self.seek.try_lock().ok()?;
+        let start = seek.waiting.take()?;
+        seek.from = self.written.load(Ordering::Relaxed);
+        Some(start)
     }
 
     /// Render, keeping what each channel did for the interface to look up.
@@ -476,6 +514,50 @@ mod tests {
         let mut out = [1.0; 1_024];
         transport.render(&mut source, &mut out);
         assert_eq!((transport.status(), out), (2, [0.0; 1_024]));
+    }
+
+    /// Two seconds of YM3: A-4 on voice 1, then the A above it.
+    fn ym() -> Vec<u8> {
+        let mut bytes = b"YM3!".to_vec();
+        for register in 0..14 {
+            for frame in 0..100 {
+                bytes.push(match register {
+                    2 => [28, 142][frame / 50],
+                    3 => [1, 0][frame / 50],
+                    7 => 0x3d,
+                    9 => 15,
+                    13 => 0xff,
+                    _ => 0,
+                });
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_ym_tune_seeks_and_loops() {
+        let (transport, mut source) = play(ym(), Format::Ym, None);
+        let voice = |note| [(0, 0), (0, note), (0, 0), (0, 0), (0, 0)];
+        transport.render(&mut source, &mut [0.0; 9_600]);
+        assert_eq!(transport.moment(0).channels, voice(69));
+
+        transport.seek(Duration::from_millis(1_500));
+        let time = |delay| transport.time(transport.moment(delay));
+        assert_eq!(time(0), Duration::from_millis(1_500), "at once");
+        transport.render(&mut source, &mut [0.0; 9_600]);
+        assert_eq!(time(0), Duration::from_millis(1_600));
+        assert_eq!(transport.moment(0).channels, voice(81));
+        for _ in 0..5 {
+            transport.render(&mut source, &mut [0.0; 9_600]);
+        }
+        assert_eq!(time(0), Duration::from_millis(100), "round again");
+        assert_eq!(transport.moment(0).channels, voice(69));
+
+        assert!(song::ym_opens(&ym()));
+        let mix = b"MIX1LeOnArD!".to_vec();
+        assert!(!song::ym_opens(&mix));
+        let refused = song::open(mix.into(), Format::Ym, None, 48_000).err();
+        assert!(refused.is_some_and(|message| message.starts_with("This is a MIX1 file")));
     }
 
     #[test]

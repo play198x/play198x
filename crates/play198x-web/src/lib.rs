@@ -29,7 +29,7 @@ pub struct Probed {
 #[wasm_bindgen]
 impl Probed {
     /// One of `scr`, `koala`, `art-studio`, `ilbm`, `protracker`, `ay`, `sid`,
-    /// `nsf`.
+    /// `nsf`, `ym`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn format(&self) -> String {
@@ -71,6 +71,7 @@ fn format_name(format: Format) -> &'static str {
         Format::Ay => "ay",
         Format::Sid => "sid",
         Format::Nsf => "nsf",
+        Format::Ym => "ym",
         // `Format` is #[non_exhaustive]: a new variant must be named here
         // before it can cross, rather than crossing as something wrong.
         _ => "unknown",
@@ -180,6 +181,7 @@ fn format_from_name(name: &str) -> Option<Format> {
         "ay" => Some(Format::Ay),
         "sid" => Some(Format::Sid),
         "nsf" => Some(Format::Nsf),
+        "ym" => Some(Format::Ym),
         _ => None,
     }
 }
@@ -559,6 +561,8 @@ enum Inner {
     Sid(Box<play198x_core::player::pump::FramePump<play198x_core::player::sid::SidPlayer>>),
     #[cfg(feature = "nsf")]
     Nsf(Box<play198x_core::player::pump::FramePump<play198x_core::player::nsf::NsfPlayer>>),
+    #[cfg(feature = "ym")]
+    Ym(Box<play198x_core::player::pump::FramePump<play198x_core::player::ym::YmPlayer>>),
 }
 
 impl Inner {
@@ -571,12 +575,16 @@ impl Inner {
             Inner::Sid(pump) => pump.as_mut(),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.as_mut(),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => pump.as_mut(),
         }
     }
 
     fn playback_error(&self) -> Option<String> {
         match self {
             Self::Module(_) | Self::Ay(_) => None,
+            #[cfg(feature = "ym")]
+            Self::Ym(_) => None,
             #[cfg(feature = "sid")]
             Self::Sid(pump) => pump.source().last_error().map(ToString::to_string),
             #[cfg(feature = "nsf")]
@@ -625,7 +633,8 @@ pub struct Player {
     /// Each voice's own samples, one [`RENDER_QUANTUM`] after another.
     voices: Vec<f32>,
     sample_rate: u32,
-    /// How a module's clock maps to its song. `None` for a chip tune.
+    /// How the clock of a module or YM tune maps to its song. `None` for any
+    /// other chip tune.
     timing: Option<play198x_core::engine::Timing>,
 }
 
@@ -691,6 +700,12 @@ impl Player {
                     .map_err(|err| JsError::new(&err.to_string()))?;
                 Inner::Nsf(Box::new(play198x_core::player::pump::FramePump::new(nsf)))
             }
+            #[cfg(feature = "ym")]
+            Some((play198x_core::probe::Format::Ym, _)) => {
+                let ym = play198x_core::player::ym::YmPlayer::new(bytes, sample_rate)
+                    .map_err(|err| JsError::new(&err.to_string()))?;
+                Inner::Ym(Box::new(play198x_core::player::pump::FramePump::new(ym)))
+            }
             _ => {
                 let module = play198x_core::decode::module(bytes)
                     .map_err(|err| JsError::new(&err.to_string()))?;
@@ -702,6 +717,8 @@ impl Player {
         };
         let timing = match &inner {
             Inner::Module(engine) => Some(engine.timing()),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => Some(play198x_core::player::ym::timing(pump.source().ym())),
             _ => None,
         };
         Ok(Self {
@@ -756,6 +773,8 @@ impl Player {
             Inner::Sid(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.render_with(out, |it| keep(&it)),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => pump.render_with(out, |it| keep(&it)),
         };
         for i in 0..rendered {
             self.left[i] = self.interleaved[i * 2];
@@ -799,7 +818,7 @@ impl Player {
         self.voices.as_ptr()
     }
 
-    /// A module has four voices. A SID tune has three. A `.ay` has four: the
+    /// A module has four voices. A SID or YM tune has three. A `.ay` has four: the
     /// chip's A, B and C, then the Spectrum's own speaker. An NSF tune has
     /// five: two pulses, the triangle, noise and samples.
     #[wasm_bindgen(getter, js_name = voiceCount)]
@@ -810,6 +829,8 @@ impl Player {
             Inner::Sid(_) => 3,
             #[cfg(feature = "nsf")]
             Inner::Nsf(_) => 5,
+            #[cfg(feature = "ym")]
+            Inner::Ym(_) => 3,
             _ => 4,
         }
     }
@@ -830,6 +851,8 @@ impl Player {
             Inner::Sid(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.source().voice_pitch(voice),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => pump.source().voice_pitch(voice),
         };
         // A-4, at 440 Hz, is 57 semitones above C-0. The cast saturates.
         pitch.map_or(0, |hertz| {
@@ -865,23 +888,34 @@ impl Player {
             Inner::Sid(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.set_voice_muted(voice, muted),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => pump.set_voice_muted(voice, muted),
         }
     }
 
     /// Go to a time in a module, as if it had played to there, so speed,
-    /// volume and held notes are right. Returns whether it applied: a chip
-    /// tune is a program, and has nowhere to jump to.
+    /// volume and held notes are right, or in a YM tune. Returns whether it
+    /// applied: any other chip tune is a program, and has nowhere to jump to.
     pub fn seek(&mut self, ms: f64) -> bool {
-        let (Inner::Module(engine), Some(timing)) = (&mut self.inner, self.timing) else {
+        let Some(timing) = self.timing else {
             return false;
         };
         let end = timing.duration.as_secs_f64();
         let seconds = (ms / 1000.0).clamp(0.0, end);
-        let checkpoint = engine
-            .seeker()
-            .at((seconds * f64::from(self.sample_rate)) as u64);
-        engine.jump(&checkpoint);
-        true
+        let frames = (seconds * f64::from(self.sample_rate)) as u64;
+        match &mut self.inner {
+            Inner::Module(engine) => {
+                let checkpoint = engine.seeker().at(frames);
+                engine.jump(&checkpoint);
+                true
+            }
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => {
+                pump.seek(frames);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// How far into the song playback is. A module that loops goes back to
@@ -896,6 +930,8 @@ impl Player {
             Inner::Sid(pump) => pump.elapsed_frames(),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.elapsed_frames(),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => pump.elapsed_frames(),
         };
         let time =
             std::time::Duration::from_secs_f64(frames as f64 / f64::from(self.sample_rate.max(1)));
@@ -946,6 +982,8 @@ impl Player {
             Inner::Sid(_) => false,
             #[cfg(feature = "nsf")]
             Inner::Nsf(_) => false,
+            #[cfg(feature = "ym")]
+            Inner::Ym(_) => false,
         }
     }
 
@@ -1033,6 +1071,8 @@ impl Player {
             Inner::Sid(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => CorePlayer::position(pump.as_ref()),
+            #[cfg(feature = "ym")]
+            Inner::Ym(pump) => CorePlayer::position(pump.as_ref()),
         }
     }
 
@@ -1328,6 +1368,62 @@ impl NsfMeta {
     #[must_use]
     pub fn start_song(&self) -> usize {
         self.inner.start_song
+    }
+}
+
+/// What a YM tune says about itself.
+#[cfg(feature = "ym")]
+#[wasm_bindgen]
+pub struct YmMeta {
+    inner: play198x_core::metadata::YmMeta,
+}
+
+#[cfg(feature = "ym")]
+#[wasm_bindgen(js_name = ymMeta)]
+pub fn ym_meta(bytes: &[u8]) -> Result<YmMeta, JsError> {
+    let ym =
+        play198x_core::player::ym::parse(bytes).map_err(|err| JsError::new(&err.to_string()))?;
+    Ok(YmMeta {
+        inner: play198x_core::metadata::ym_meta(&ym),
+    })
+}
+
+#[cfg(feature = "ym")]
+#[wasm_bindgen]
+impl YmMeta {
+    /// The version of the format, such as `YM6`.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn version(&self) -> String {
+        self.inner.version.to_owned()
+    }
+    /// Empty before YM5, as the author and comment are.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.inner.title.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn author(&self) -> String {
+        self.inner.author.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn comment(&self) -> String {
+        self.inner.comment.clone()
+    }
+    #[wasm_bindgen(getter, js_name = durationMs)]
+    #[must_use]
+    pub fn duration_ms(&self) -> f64 {
+        self.inner.timing.duration.as_secs_f64() * 1000.0
+    }
+    /// Whether its drums were part of its player and not the file. It plays
+    /// without them.
+    #[wasm_bindgen(getter, js_name = lacksDrums)]
+    #[must_use]
+    pub fn lacks_drums(&self) -> bool {
+        self.inner.lacks_drums
     }
 }
 

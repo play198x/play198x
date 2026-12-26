@@ -77,6 +77,8 @@ typedef enum {
     P198_KIND_SID = 2,
     /// Five channels: two pulses, the triangle, noise and samples.
     P198_KIND_NSF = 3,
+    /// Three channels.
+    P198_KIND_YM = 4,
 } P198TuneKind;
 
 typedef struct {
@@ -216,8 +218,8 @@ P198Position p198_tune_position(const P198Tune *_Nonnull tune, uint64_t delay);
 void p198_tune_wave(const P198Tune *_Nonnull tune, uint64_t delay, uint32_t channel,
                     int8_t *_Nonnull out, size_t count);
 
-/// Goes to a time in a module, as if it had played to there. The next render
-/// takes it up. Does nothing to a chip tune.
+/// Goes to a time in a module, as if it had played to there, or in a YM tune.
+/// The next render takes it up. Does nothing to any other chip tune.
 void p198_tune_seek(const P198Tune *_Nonnull tune, uint64_t time_ms);
 
 /// One bit for each channel left out, channel 1 lowest.

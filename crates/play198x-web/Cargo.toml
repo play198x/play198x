@@ -1,6 +1,6 @@
 [package]
 name = "play198x-web"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-2.0-or-later"
@@ -21,8 +21,9 @@ play198x-core = { path = "../play198x-core", features = ["ay"] }
 wasm-bindgen = "0.2"
 
 [features]
-default = ["nsf", "sid"]
+default = ["nsf", "sid", "ym"]
 nsf = ["play198x-core/nsf"]
+ym = ["play198x-core/ym"]
 sid = ["play198x-core/sid"]
 
 [dev-dependencies]

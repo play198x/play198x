@@ -166,6 +166,31 @@ final class TuneTests: XCTestCase {
         }
     }
 
+    /// Two seconds that hold A-4 on channel B, as a YM5 tune.
+    static func ym() -> Data {
+        func number(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }
+        var bytes = Array("YM5!LeOnArD!".utf8) + number(100) + number(0) + [0, 0] + number(2_000_000)
+        bytes += [0, 50] + number(0) + [0, 0] + Array("Harbour\0Nobody\0Test\0".utf8)
+        for _ in 0..<100 { bytes += [0, 0, 28, 1, 0, 0, 0, 0x3D, 0, 15, 0, 0, 0, 0xFF, 0, 0] }
+        return Data(bytes)
+    }
+
+    @MainActor func testPlaysAndSeeksAYMTune() throws {
+        let tune = try openTune(Self.ym(), name: "test.ym")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Harbour", "Nobody", "Test"])
+        XCTAssertEqual(tune.format, "YM tune (YM5)")
+        XCTAssertEqual(tune.duration, 2)
+        XCTAssertTrue(tune.canSeek && tune.info.loops && !tune.isModule)
+        XCTAssertEqual((0..<3).map(tune.channelName), ["A", "B", "C"])
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        tune.seek(to: 1)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_600).max() ?? 0, 0.01)
+        XCTAssertEqual(player.position.time_ms, 1_200)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.1), "A-4")
+    }
+
     func testWritesPatternsAsTrackersDo() throws {
         let tune = try openTune(Self.module(), name: "test.mod")
         XCTAssertEqual(Notes.text(tune.cell(pattern: 0, row: 16, channel: 0)), "C-2 01 ···")

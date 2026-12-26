@@ -37,6 +37,9 @@ final class Tune: @unchecked Sendable {
 
     var isModule: Bool { info.kind == P198_KIND_MODULE }
 
+    /// Other tunes are programs, and would have to run all the way there.
+    var canSeek: Bool { isModule || info.kind == P198_KIND_YM }
+
     /// Zero when the file does not say, as SID and NES files never do.
     var duration: Double { Double(info.duration_ms) / 1_000 }
 
@@ -45,6 +48,7 @@ final class Tune: @unchecked Sendable {
     func channelName(_ channel: Int) -> String {
         let names = switch info.kind {
         case P198_KIND_AY: ["A", "B", "C", "Speaker"]
+        case P198_KIND_YM: ["A", "B", "C"]
         case P198_KIND_NSF: ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Samples"]
         default: [String]()
         }

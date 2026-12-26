@@ -10,8 +10,8 @@ Audio (SID, AY/YM, NES, tracker formats), images (IFF/ILBM, C64 koala/hires, Spe
 opens a retro media file from a plain path, a ZIP, an LHA archive or an Amiga ADF, identifies
 it from its bytes, and hands back an image or something playable. Containers,
 PowerPacker decrunching, identification, image decoding, the ProTracker engine
-ZX Spectrum `.ay`, ROM-free callable PSID and NES `.nsf` playback are all in. AY,
-SID and NSF have separate optional features, so an image-only consumer acquires no CPU
+ZX Spectrum `.ay`, ROM-free callable PSID, NES `.nsf` and Atari ST `.ym` playback are all in. AY,
+SID, NSF and YM have separate optional features, so an image-only consumer acquires no CPU
 or sound chip.
 
 `@play198x/web` is the WebAssembly build of that library, and

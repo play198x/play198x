@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use play198x_core::decode;
 use play198x_core::engine::{Engine, Timing};
-use play198x_core::metadata::{ay_meta, module_meta, nsf_meta, sid_meta};
+use play198x_core::metadata::{ay_meta, module_meta, nsf_meta, sid_meta, ym_meta};
 use play198x_core::player::ay::{AyPlayer, format as ay};
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format::{self as nsf, NsfError};
 use play198x_core::player::pump::FramePump;
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format::{self as sid, Kind, SidError, SidFile};
+use play198x_core::player::ym::{self, YmError, YmPlayer};
 use play198x_core::probe::Format;
 
 /// `.ay` files count time in fiftieths of a second.
@@ -22,6 +23,7 @@ pub enum Source {
     Ay(Box<FramePump<AyPlayer>>),
     Nsf(Box<FramePump<NsfPlayer>>),
     Sid(Box<FramePump<SidPlayer>>),
+    Ym(Box<FramePump<YmPlayer>>),
 }
 
 /// What the tune says about itself. Fields a format lacks are empty or zero.
@@ -47,7 +49,7 @@ pub struct Song {
     pub about: About,
     /// Which of `about.songs` this is.
     pub index: usize,
-    /// How a module's clock maps to its song.
+    /// How the clock of a module or YM tune maps to its song.
     pub timing: Option<Timing>,
     /// The whole file, to open its other songs from.
     pub bytes: Arc<[u8]>,
@@ -141,6 +143,27 @@ pub fn open(
             let pump = Box::new(FramePump::new(player));
             (Source::Nsf(pump), about, index, None)
         }
+        Format::Ym => {
+            let player = YmPlayer::new(&bytes, sample_rate).map_err(ym_message)?;
+            let meta = ym_meta(player.ym());
+            let about = About {
+                format: format!("YM tune ({})", meta.version),
+                title: meta.title,
+                author: meta.author,
+                comment: if meta.lacks_drums {
+                    "This tune's drums aren't in its file, so it plays without them.".to_owned()
+                } else {
+                    meta.comment
+                },
+                songs: vec![String::new()],
+                channels: 3,
+                duration: Some(meta.timing.duration),
+                loops: meta.timing.loops,
+                ..About::default()
+            };
+            let pump = Box::new(FramePump::new(player));
+            (Source::Ym(pump), about, 0, Some(meta.timing))
+        }
         _ => return Err("Play198x can't play this file.".to_owned()),
     };
     Ok(Song {
@@ -167,6 +190,24 @@ pub fn sid_opens(bytes: &[u8]) -> bool {
 /// Whether an NES tune needs only the chip inside the console.
 pub fn nsf_opens(bytes: &[u8]) -> bool {
     nsf::parse(bytes).is_ok_and(|file| file.chip_bits == 0)
+}
+
+/// Whether this is a kind of YM tune Play198x can play.
+pub fn ym_opens(bytes: &[u8]) -> bool {
+    ym::parse(bytes).is_ok()
+}
+
+fn ym_message(error: YmError) -> String {
+    match error {
+        YmError::Unsupported("YM4") => {
+            "This is a YM4 tune, a version Play198x can't play.".to_owned()
+        }
+        YmError::Unsupported(kind) => format!(
+            "This is a {kind} file, which holds recorded samples instead of sound chip music. \
+             Play198x can't play this kind."
+        ),
+        _ => "This YM file is damaged.".to_owned(),
+    }
 }
 
 fn nsf_message(error: NsfError) -> String {
