@@ -25,6 +25,8 @@ use play198x_core::motion::Motion;
 use play198x_core::player::Player;
 use play198x_core::player::ay::AyPlayer;
 use play198x_core::player::ay::format as ay_format;
+use play198x_core::player::gbs::GbsPlayer;
+use play198x_core::player::gbs::format as gbs_format;
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format as nsf_format;
 use play198x_core::player::pump::{FramePump, FrameSource};
@@ -56,7 +58,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 12] = [
+pub const FORMATS: [Format; 13] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -69,6 +71,7 @@ pub const FORMATS: [Format; 12] = [
     Format::Degas,
     Format::Neochrome,
     Format::Ym,
+    Format::Gbs,
 ];
 
 /// Decode `bytes` as a still picture of `format`, and describe the result.
@@ -365,6 +368,51 @@ pub fn nsf_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
     probe!(pump_player.source().last_error());
 }
 
+/// Parse a GBS file's header without running it.
+pub fn gbs_parse(bytes: &[u8]) {
+    let result = gbs_format::parse(bytes);
+    probe!(result.as_ref().map(gbs_header));
+    if let Ok(file) = &result {
+        probe!((
+            file.uses_timer(),
+            file.is_double_speed(),
+            file.has_handlers()
+        ));
+        probe!(metadata::gbs_meta(file));
+    }
+}
+
+/// A GBS file's header fields, everything but the payload itself.
+fn gbs_header(file: &gbs_format::GbsFile) -> impl std::fmt::Debug + '_ {
+    (
+        (file.songs, file.start_song, file.stack_pointer),
+        (file.load_address, file.init_address, file.play_address),
+        (&file.title, &file.author, &file.copyright),
+        (file.timer_modulo, file.timer_control),
+        file.data.len(),
+    )
+}
+
+/// Run a GBS tune's init routine, then `frames` pictures: some direct, the
+/// rest through the frame pump.
+pub fn gbs_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
+    let result = GbsPlayer::new(bytes, song, rate);
+    crate::common::probe_err(&result);
+    let Ok(mut player) = result else {
+        return;
+    };
+    probe!(gbs_header(&player.file));
+    let direct = frames / 2;
+    for _ in 0..direct {
+        probe!(player.frame());
+        probe!(player.last_error());
+    }
+    let per_frame = (rate as usize / 60).max(1);
+    let mut pump_player = FramePump::new(player);
+    pump(&mut pump_player, per_frame * (frames - direct));
+    probe!(pump_player.source().last_error());
+}
+
 /// Read a YM tune, describe it, and play `frames` of its frames with a seek
 /// half way.
 pub fn ym_play(bytes: &[u8], place: u64, rate: u32, frames: usize) {
@@ -471,6 +519,11 @@ pub fn play_any(bytes: &[u8]) {
             nsf_parse(bytes);
             let song = nsf_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
             nsf_play(bytes, song, 22_050, 2);
+        }
+        Format::Gbs => {
+            gbs_parse(bytes);
+            let song = gbs_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
+            gbs_play(bytes, song, 22_050, 2);
         }
         Format::Ym => ym_play(bytes, 0, 22_050, 2),
         _ => {}

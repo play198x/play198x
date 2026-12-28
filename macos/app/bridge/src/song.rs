@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use play198x_core::decode;
 use play198x_core::engine::{Engine, Timing};
-use play198x_core::metadata::{ay_meta, module_meta, nsf_meta, sid_meta, ym_meta};
+use play198x_core::metadata::{ay_meta, gbs_meta, module_meta, nsf_meta, sid_meta, ym_meta};
 use play198x_core::player::ay::{AyPlayer, format as ay};
+use play198x_core::player::gbs::GbsPlayer;
+use play198x_core::player::gbs::format::{self as gbs, GbsError};
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format::{self as nsf, NsfError};
 use play198x_core::player::pump::FramePump;
@@ -21,6 +23,7 @@ const AY_FRAME: Duration = Duration::from_millis(20);
 pub enum Source {
     Module(Box<Engine>),
     Ay(Box<FramePump<AyPlayer>>),
+    Gbs(Box<FramePump<GbsPlayer>>),
     Nsf(Box<FramePump<NsfPlayer>>),
     Sid(Box<FramePump<SidPlayer>>),
     Ym(Box<FramePump<YmPlayer>>),
@@ -143,6 +146,23 @@ pub fn open(
             let pump = Box::new(FramePump::new(player));
             (Source::Nsf(pump), about, index, None)
         }
+        Format::Gbs => {
+            let file = gbs::parse(&bytes).map_err(gbs_message)?;
+            let meta = gbs_meta(&file);
+            let index = index.unwrap_or(meta.start_song);
+            let player = GbsPlayer::new(&bytes, index, sample_rate).map_err(gbs_message)?;
+            let about = About {
+                format: "Game Boy tune".to_owned(),
+                title: meta.title,
+                author: meta.author,
+                comment: meta.copyright,
+                songs: vec![String::new(); usize::from(meta.songs)],
+                channels: 4,
+                ..About::default()
+            };
+            let pump = Box::new(FramePump::new(player));
+            (Source::Gbs(pump), about, index, None)
+        }
         Format::Ym => {
             let player = YmPlayer::new(&bytes, sample_rate).map_err(ym_message)?;
             let meta = ym_meta(player.ym());
@@ -208,6 +228,15 @@ fn ym_message(error: YmError) -> String {
         ),
         _ => "This YM file is damaged.".to_owned(),
     }
+}
+
+fn gbs_message(error: GbsError) -> String {
+    match error {
+        GbsError::NoSuchSong => "There is no such song in this file.",
+        GbsError::Stopped => "This tune's own program stops before it plays.",
+        _ => "This GBS file is damaged, or newer than Play198x knows.",
+    }
+    .to_owned()
 }
 
 fn nsf_message(error: NsfError) -> String {

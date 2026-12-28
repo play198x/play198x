@@ -79,6 +79,8 @@ typedef enum {
     P198_KIND_NSF = 3,
     /// Three channels.
     P198_KIND_YM = 4,
+    /// Four channels: two pulses, the wave channel and noise.
+    P198_KIND_GBS = 5,
 } P198TuneKind;
 
 typedef struct {

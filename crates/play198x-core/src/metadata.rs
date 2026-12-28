@@ -266,6 +266,32 @@ pub fn nsf_meta(file: &crate::player::nsf::format::NsfFile) -> NsfMeta {
     }
 }
 
+/// What a GBS header says about itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GbsMeta {
+    pub title: String,
+    pub author: String,
+    pub copyright: String,
+    pub songs: u8,
+    /// Zero-based selected song.
+    pub start_song: usize,
+}
+
+/// Describe a GBS tune. The format writes `?` for what it doesn't know, which
+/// comes back empty.
+#[cfg(feature = "gbs")]
+#[must_use]
+pub fn gbs_meta(file: &crate::player::gbs::format::GbsFile) -> GbsMeta {
+    GbsMeta {
+        title: file.title.clone(),
+        author: file.author.clone(),
+        copyright: file.copyright.clone(),
+        songs: file.songs,
+        start_song: usize::from(file.start_song - 1),
+    }
+}
+
 /// What a YM tune says about itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

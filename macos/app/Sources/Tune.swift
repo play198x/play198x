@@ -40,7 +40,7 @@ final class Tune: @unchecked Sendable {
     /// Other tunes are programs, and would have to run all the way there.
     var canSeek: Bool { isModule || info.kind == P198_KIND_YM }
 
-    /// Zero when the file does not say, as SID and NES files never do.
+    /// Zero when the file does not say, as SID, NES and Game Boy files never do.
     var duration: Double { Double(info.duration_ms) / 1_000 }
 
     var status: P198Status { p198_tune_status(handle) }
@@ -50,6 +50,7 @@ final class Tune: @unchecked Sendable {
         case P198_KIND_AY: ["A", "B", "C", "Speaker"]
         case P198_KIND_YM: ["A", "B", "C"]
         case P198_KIND_NSF: ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Samples"]
+        case P198_KIND_GBS: ["Pulse 1", "Pulse 2", "Wave", "Noise"]
         default: [String]()
         }
         return names.indices.contains(channel) ? names[channel] : "\(channel + 1)"

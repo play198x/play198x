@@ -10,8 +10,8 @@ Audio (SID, AY/YM, NES, tracker formats), images (IFF/ILBM, C64 koala/hires, Spe
 opens a retro media file from a plain path, a ZIP, an LHA archive or an Amiga ADF, identifies
 it from its bytes, and hands back an image or something playable. Containers,
 PowerPacker decrunching, identification, image decoding, the ProTracker engine
-ZX Spectrum `.ay`, ROM-free callable PSID, NES `.nsf` and Atari ST `.ym` playback are all in. AY,
-SID, NSF and YM have separate optional features, so an image-only consumer acquires no CPU
+ZX Spectrum `.ay`, ROM-free callable PSID, NES `.nsf`, Game Boy `.gbs` and Atari ST `.ym` playback are
+all in. AY, SID, NSF, GBS and YM have separate optional features, so an image-only consumer acquires no CPU
 or sound chip.
 
 `@play198x/web` is the WebAssembly build of that library, and
@@ -24,7 +24,7 @@ beeper, subtunes, memory paging and AY register reads. A callable PSID's 6502
 code runs against Emu198x's SID core; RSID, self-driven, multi-SID and
 ROM-dependent tunes are identified and explicitly declined. An NSF tune's runs
 against its NES sound chip; tunes that need a cartridge's extra sound chip are
-declined by name.
+declined by name. A GBS tune's runs on a small Game Boy host.
 Open replacement ROMs do not extend that callable slice; the measured benefit
 does not justify a firmware distribution surface or output that cannot be
 claimed compatible with an original C64. See the
@@ -37,7 +37,7 @@ records the corpus and reference-player evidence.
 There's a native Mac app in [`macos/app`](macos/app/README.md):
 [download it](https://play198x.github.io),
 for Apple silicon and macOS 15 or later. It plays modules, `.ay` and SID
-tunes, and NES tunes from the next version, shows pictures and animations, and looks inside ZIPs, LHA archives and Amiga disk
+tunes, NES and Atari ST tunes, and Game Boy tunes from the next version, shows pictures and animations, and looks inside ZIPs, LHA archives and Amiga disk
 images. Linux and Windows get their own native apps once the
 Mac one has settled; the
 [decision record](decisions/native-apps-per-platform.md) explains why. Each is

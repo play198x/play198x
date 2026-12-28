@@ -166,6 +166,32 @@ final class TuneTests: XCTestCase {
         }
     }
 
+    /// Three songs, starting with the second, that hold A-4 on the first pulse.
+    static func gbs() -> Data {
+        func text(_ text: String) -> [UInt8] { text.utf8 + Array(repeating: 0, count: 32 - text.utf8.count) }
+        var bytes = Array("GBS".utf8) + [1, 3, 2, 0, 0x40, 0, 0x40, 12, 0x40, 0xFE, 0xFF, 0, 0]
+        bytes += text("Pulse") + text("Nobody") + text("2026 Nobody")
+        for (register, value) in [(0x12, 0xF0), (0x13, 0xD6), (0x14, 0x86)] as [(UInt8, UInt8)] {
+            bytes += [0x3E, value, 0xE0, register]
+        }
+        return Data(bytes + [0xC9])
+    }
+
+    @MainActor func testPlaysAGameBoyTune() throws {
+        let tune = try openTune(Self.gbs(), name: "test.gbs")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Pulse", "Nobody", "2026 Nobody"])
+        XCTAssertEqual(tune.format, "Game Boy tune")
+        XCTAssertEqual([tune.info.songs, tune.info.song, tune.info.channels], [3, 1, 4])
+        XCTAssertEqual((0..<4).map(tune.channelName), ["Pulse 1", "Pulse 2", "Wave", "Noise"])
+        XCTAssertFalse(tune.canSeek)
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_600).max() ?? 0, 0.01)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.0), "A-4")
+        XCTAssertEqual(Notes.name(midi: player.position.notes.2), "")
+    }
+
     /// Two seconds that hold A-4 on channel B, as a YM5 tune.
     static func ym() -> Data {
         func number(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }

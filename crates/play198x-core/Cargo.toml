@@ -7,7 +7,7 @@ name = "play198x-core"
 # so that inverting it has to be a deliberate edit rather than an omission.
 publish = true
 version = "0.5.2"
-description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay, C64 SID, NES NSF and Atari ST YM tunes (playback behind the `ay`, `sid`, `nsf` and `ym` features)."
+description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay, C64 SID, NES NSF, Atari ST YM and Game Boy GBS tunes (playback behind the `ay`, `sid`, `nsf`, `ym` and `gbs` features)."
 keywords = ["retro", "amiga", "protracker", "c64", "spectrum"]
 categories = ["multimedia", "emulators"]
 readme = "README.md"
@@ -42,6 +42,8 @@ emu198x-gi-ay-3-8910 = { version = "0.6.4", optional = true }
 emu198x-mos-6502 = { version = "0.6", optional = true }
 emu198x-ricoh-apu-2a03 = { version = "0.6.3", optional = true }
 emu198x-mos-sid-6581 = { version = "0.11", optional = true }
+emu198x-nintendo-game-boy-apu = { version = "0.1.3", optional = true }
+emu198x-sharp-lr35902 = { version = "0.2.1", optional = true }
 
 # Amiga disk images. 0.2.3 specifically: it is the release that tells a
 # non-DOS disk apart from a damaged one, and names the containers (IPF, DMS,
@@ -96,6 +98,9 @@ nsf = ["dep:emu198x-mos-6502", "dep:emu198x-ricoh-apu-2a03"]
 # Atari ST music. Off by default for the same reason as `ay`, whose sound chip
 # it shares.
 ym = ["dep:emu198x-gi-ay-3-8910", "dep:format198x-atari-st-ym"]
+
+# Game Boy music. Off by default for the same reason as `sid`.
+gbs = ["dep:emu198x-nintendo-game-boy-apu", "dep:emu198x-sharp-lr35902"]
 
 [lints]
 workspace = true

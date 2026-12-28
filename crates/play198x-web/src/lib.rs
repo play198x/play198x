@@ -29,7 +29,7 @@ pub struct Probed {
 #[wasm_bindgen]
 impl Probed {
     /// One of `scr`, `koala`, `art-studio`, `ilbm`, `protracker`, `ay`, `sid`,
-    /// `nsf`, `ym`.
+    /// `nsf`, `gbs`, `ym`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn format(&self) -> String {
@@ -71,6 +71,7 @@ fn format_name(format: Format) -> &'static str {
         Format::Ay => "ay",
         Format::Sid => "sid",
         Format::Nsf => "nsf",
+        Format::Gbs => "gbs",
         Format::Ym => "ym",
         // `Format` is #[non_exhaustive]: a new variant must be named here
         // before it can cross, rather than crossing as something wrong.
@@ -181,6 +182,7 @@ fn format_from_name(name: &str) -> Option<Format> {
         "ay" => Some(Format::Ay),
         "sid" => Some(Format::Sid),
         "nsf" => Some(Format::Nsf),
+        "gbs" => Some(Format::Gbs),
         "ym" => Some(Format::Ym),
         _ => None,
     }
@@ -561,6 +563,8 @@ enum Inner {
     Sid(Box<play198x_core::player::pump::FramePump<play198x_core::player::sid::SidPlayer>>),
     #[cfg(feature = "nsf")]
     Nsf(Box<play198x_core::player::pump::FramePump<play198x_core::player::nsf::NsfPlayer>>),
+    #[cfg(feature = "gbs")]
+    Gbs(Box<play198x_core::player::pump::FramePump<play198x_core::player::gbs::GbsPlayer>>),
     #[cfg(feature = "ym")]
     Ym(Box<play198x_core::player::pump::FramePump<play198x_core::player::ym::YmPlayer>>),
 }
@@ -575,6 +579,8 @@ impl Inner {
             Inner::Sid(pump) => pump.as_mut(),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.as_mut(),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => pump.as_mut(),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.as_mut(),
         }
@@ -589,6 +595,8 @@ impl Inner {
             Self::Sid(pump) => pump.source().last_error().map(ToString::to_string),
             #[cfg(feature = "nsf")]
             Self::Nsf(pump) => pump.source().last_error().map(ToString::to_string),
+            #[cfg(feature = "gbs")]
+            Self::Gbs(pump) => pump.source().last_error().map(ToString::to_string),
         }
     }
 }
@@ -700,6 +708,12 @@ impl Player {
                     .map_err(|err| JsError::new(&err.to_string()))?;
                 Inner::Nsf(Box::new(play198x_core::player::pump::FramePump::new(nsf)))
             }
+            #[cfg(feature = "gbs")]
+            Some((play198x_core::probe::Format::Gbs, _)) => {
+                let gbs = play198x_core::player::gbs::GbsPlayer::new(bytes, song, sample_rate)
+                    .map_err(|err| JsError::new(&err.to_string()))?;
+                Inner::Gbs(Box::new(play198x_core::player::pump::FramePump::new(gbs)))
+            }
             #[cfg(feature = "ym")]
             Some((play198x_core::probe::Format::Ym, _)) => {
                 let ym = play198x_core::player::ym::YmPlayer::new(bytes, sample_rate)
@@ -773,6 +787,8 @@ impl Player {
             Inner::Sid(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.render_with(out, |it| keep(&it)),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.render_with(out, |it| keep(&it)),
         };
@@ -811,7 +827,7 @@ impl Player {
     /// Every voice's own samples from the last [`Self::render`], before the
     /// mix: [`Self::render_quantum`] floats for the first voice, then the
     /// next, for [`Self::voice_count`] voices. Muting doesn't silence them,
-    /// except in a SID or NSF tune.
+    /// except in a SID, NSF or GBS tune.
     #[wasm_bindgen(getter, js_name = voicesPtr)]
     #[must_use]
     pub fn voices_ptr(&self) -> *const f32 {
@@ -820,7 +836,8 @@ impl Player {
 
     /// A module has four voices. A SID or YM tune has three. A `.ay` has four: the
     /// chip's A, B and C, then the Spectrum's own speaker. An NSF tune has
-    /// five: two pulses, the triangle, noise and samples.
+    /// five: two pulses, the triangle, noise and samples. A GBS tune has four:
+    /// two pulses, the wave channel and noise.
     #[wasm_bindgen(getter, js_name = voiceCount)]
     #[must_use]
     pub fn voice_count(&self) -> usize {
@@ -851,6 +868,8 @@ impl Player {
             Inner::Sid(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.source().voice_pitch(voice),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.source().voice_pitch(voice),
         };
@@ -888,6 +907,8 @@ impl Player {
             Inner::Sid(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.set_voice_muted(voice, muted),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.set_voice_muted(voice, muted),
         }
@@ -930,6 +951,8 @@ impl Player {
             Inner::Sid(pump) => pump.elapsed_frames(),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => pump.elapsed_frames(),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => pump.elapsed_frames(),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.elapsed_frames(),
         };
@@ -982,6 +1005,8 @@ impl Player {
             Inner::Sid(_) => false,
             #[cfg(feature = "nsf")]
             Inner::Nsf(_) => false,
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(_) => false,
             #[cfg(feature = "ym")]
             Inner::Ym(_) => false,
         }
@@ -1071,6 +1096,8 @@ impl Player {
             Inner::Sid(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "nsf")]
             Inner::Nsf(pump) => CorePlayer::position(pump.as_ref()),
+            #[cfg(feature = "gbs")]
+            Inner::Gbs(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => CorePlayer::position(pump.as_ref()),
         }
@@ -1344,6 +1371,53 @@ pub fn nsf_meta(bytes: &[u8]) -> Result<NsfMeta, JsError> {
 #[cfg(feature = "nsf")]
 #[wasm_bindgen]
 impl NsfMeta {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.inner.title.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn author(&self) -> String {
+        self.inner.author.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn copyright(&self) -> String {
+        self.inner.copyright.clone()
+    }
+    #[wasm_bindgen(js_name = songCount)]
+    #[must_use]
+    pub fn song_count(&self) -> u8 {
+        self.inner.songs
+    }
+    #[wasm_bindgen(getter, js_name = startSong)]
+    #[must_use]
+    pub fn start_song(&self) -> usize {
+        self.inner.start_song
+    }
+}
+
+/// Header metadata for a GBS tune.
+#[cfg(feature = "gbs")]
+#[wasm_bindgen]
+pub struct GbsMeta {
+    inner: play198x_core::metadata::GbsMeta,
+}
+
+#[cfg(feature = "gbs")]
+#[wasm_bindgen(js_name = gbsMeta)]
+pub fn gbs_meta(bytes: &[u8]) -> Result<GbsMeta, JsError> {
+    let file = play198x_core::player::gbs::format::parse(bytes)
+        .map_err(|err| JsError::new(&err.to_string()))?;
+    Ok(GbsMeta {
+        inner: play198x_core::metadata::gbs_meta(&file),
+    })
+}
+
+#[cfg(feature = "gbs")]
+#[wasm_bindgen]
+impl GbsMeta {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn title(&self) -> String {

@@ -72,10 +72,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu198x-nintendo-game-boy-apu"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5d45b49342812544d851770426092faad1fc544d1ad50bd887285000f6583bf"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "emu198x-ricoh-apu-2a03"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "81832a239c1e9273d65d54378ffe54623f906f4a866a80c796939c8841887c47"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "emu198x-sharp-lr35902"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e2b5c5ed20e922633c4a18ff51bb4140261c34d312e0a14139ce3ae436c9782"
 dependencies = [
  "serde",
 ]
@@ -255,7 +273,9 @@ dependencies = [
  "emu198x-gi-ay-3-8910",
  "emu198x-mos-6502",
  "emu198x-mos-sid-6581",
+ "emu198x-nintendo-game-boy-apu",
  "emu198x-ricoh-apu-2a03",
+ "emu198x-sharp-lr35902",
  "emu198x-zilog-z80",
  "format198x-atari-st-degas",
  "format198x-atari-st-neochrome",

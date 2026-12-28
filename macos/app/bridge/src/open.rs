@@ -128,7 +128,7 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
         return Err("Play198x doesn't recognise this file.".to_owned());
     };
     match format {
-        Format::ProTracker | Format::Ay | Format::Nsf | Format::Sid | Format::Ym => {
+        Format::ProTracker | Format::Ay | Format::Gbs | Format::Nsf | Format::Sid | Format::Ym => {
             song::open(bytes.into(), format, None, sample_rate)
                 .map(|song| Opened::Tune(Box::new(song)))
         }
@@ -153,6 +153,7 @@ fn opens(format: Format, bytes: &[u8]) -> bool {
         Format::Ym => song::ym_opens(bytes),
         Format::ProTracker
         | Format::Ay
+        | Format::Gbs
         | Format::Scr
         | Format::Koala
         | Format::ArtStudio
@@ -174,6 +175,7 @@ fn name(format: Format) -> &'static CStr {
         Format::Neochrome => c"Atari ST NEOchrome picture",
         Format::ProTracker => c"ProTracker module",
         Format::Ay => c"ZX Spectrum .ay tune",
+        Format::Gbs => c"Game Boy tune",
         Format::Nsf => c"NES tune",
         Format::Sid => c"C64 SID tune",
         Format::Ym => c"YM tune",
