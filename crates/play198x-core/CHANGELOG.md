@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/play198x/play198x/compare/play198x-core-v0.5.3...play198x-core-v0.6.0) - 2026-12-28
+
+### Added
+
+- [**breaking**] play Atari 8-bit music
+
 ## [0.5.3](https://github.com/play198x/play198x/compare/play198x-core-v0.5.2...play198x-core-v0.5.3) - 2026-12-28
 
 ### Added
