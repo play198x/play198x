@@ -29,7 +29,7 @@ pub struct Probed {
 #[wasm_bindgen]
 impl Probed {
     /// One of `scr`, `koala`, `art-studio`, `ilbm`, `protracker`, `ay`, `sid`,
-    /// `nsf`, `gbs`, `ym`.
+    /// `nsf`, `gbs`, `sap`, `ym`.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn format(&self) -> String {
@@ -72,6 +72,7 @@ fn format_name(format: Format) -> &'static str {
         Format::Sid => "sid",
         Format::Nsf => "nsf",
         Format::Gbs => "gbs",
+        Format::Sap => "sap",
         Format::Ym => "ym",
         // `Format` is #[non_exhaustive]: a new variant must be named here
         // before it can cross, rather than crossing as something wrong.
@@ -183,6 +184,7 @@ fn format_from_name(name: &str) -> Option<Format> {
         "sid" => Some(Format::Sid),
         "nsf" => Some(Format::Nsf),
         "gbs" => Some(Format::Gbs),
+        "sap" => Some(Format::Sap),
         "ym" => Some(Format::Ym),
         _ => None,
     }
@@ -565,6 +567,8 @@ enum Inner {
     Nsf(Box<play198x_core::player::pump::FramePump<play198x_core::player::nsf::NsfPlayer>>),
     #[cfg(feature = "gbs")]
     Gbs(Box<play198x_core::player::pump::FramePump<play198x_core::player::gbs::GbsPlayer>>),
+    #[cfg(feature = "sap")]
+    Sap(Box<play198x_core::player::pump::FramePump<play198x_core::player::sap::SapPlayer>>),
     #[cfg(feature = "ym")]
     Ym(Box<play198x_core::player::pump::FramePump<play198x_core::player::ym::YmPlayer>>),
 }
@@ -581,6 +585,8 @@ impl Inner {
             Inner::Nsf(pump) => pump.as_mut(),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => pump.as_mut(),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.as_mut(),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.as_mut(),
         }
@@ -597,6 +603,8 @@ impl Inner {
             Self::Nsf(pump) => pump.source().last_error().map(ToString::to_string),
             #[cfg(feature = "gbs")]
             Self::Gbs(pump) => pump.source().last_error().map(ToString::to_string),
+            #[cfg(feature = "sap")]
+            Self::Sap(pump) => pump.source().last_error().map(ToString::to_string),
         }
     }
 }
@@ -714,6 +722,17 @@ impl Player {
                     .map_err(|err| JsError::new(&err.to_string()))?;
                 Inner::Gbs(Box::new(play198x_core::player::pump::FramePump::new(gbs)))
             }
+            #[cfg(feature = "sap")]
+            Some((play198x_core::probe::Format::Sap, _)) => {
+                let sap = play198x_core::player::sap::SapPlayer::new(bytes, song, sample_rate)
+                    .map_err(|err| JsError::new(&err.to_string()))?;
+                let length = sap.ends_after();
+                let mut pump = play198x_core::player::pump::FramePump::new(sap);
+                if let Some(length) = length {
+                    pump.end_after(length, 0);
+                }
+                Inner::Sap(Box::new(pump))
+            }
             #[cfg(feature = "ym")]
             Some((play198x_core::probe::Format::Ym, _)) => {
                 let ym = play198x_core::player::ym::YmPlayer::new(bytes, sample_rate)
@@ -789,6 +808,8 @@ impl Player {
             Inner::Nsf(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => pump.render_with(out, |it| keep(&it)),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.render_with(out, |it| keep(&it)),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.render_with(out, |it| keep(&it)),
         };
@@ -827,7 +848,7 @@ impl Player {
     /// Every voice's own samples from the last [`Self::render`], before the
     /// mix: [`Self::render_quantum`] floats for the first voice, then the
     /// next, for [`Self::voice_count`] voices. Muting doesn't silence them,
-    /// except in a SID, NSF or GBS tune.
+    /// except in a SID or NSF tune.
     #[wasm_bindgen(getter, js_name = voicesPtr)]
     #[must_use]
     pub fn voices_ptr(&self) -> *const f32 {
@@ -837,7 +858,9 @@ impl Player {
     /// A module has four voices. A SID or YM tune has three. A `.ay` has four: the
     /// chip's A, B and C, then the Spectrum's own speaker. An NSF tune has
     /// five: two pulses, the triangle, noise and samples. A GBS tune has four:
-    /// two pulses, the wave channel and noise.
+    /// two pulses, the wave channel and noise. A SAP tune has four,
+    /// and a fifth when it uses the computer's own speaker. It has eight when
+    /// it is for two sound chips: the left one's, then the right one's.
     #[wasm_bindgen(getter, js_name = voiceCount)]
     #[must_use]
     pub fn voice_count(&self) -> usize {
@@ -846,6 +869,8 @@ impl Player {
             Inner::Sid(_) => 3,
             #[cfg(feature = "nsf")]
             Inner::Nsf(_) => 5,
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.source().voice_count(),
             #[cfg(feature = "ym")]
             Inner::Ym(_) => 3,
             _ => 4,
@@ -870,6 +895,8 @@ impl Player {
             Inner::Nsf(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => pump.source().voice_pitch(voice),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.source().voice_pitch(voice),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.source().voice_pitch(voice),
         };
@@ -909,6 +936,8 @@ impl Player {
             Inner::Nsf(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => pump.set_voice_muted(voice, muted),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.set_voice_muted(voice, muted),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.set_voice_muted(voice, muted),
         }
@@ -953,6 +982,8 @@ impl Player {
             Inner::Nsf(pump) => pump.elapsed_frames(),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => pump.elapsed_frames(),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.elapsed_frames(),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => pump.elapsed_frames(),
         };
@@ -964,13 +995,15 @@ impl Player {
             * 1000.0
     }
 
-    /// Whether the song has faded out and stopped. Only a `.ay` that gives
-    /// its length does.
+    /// Whether the song has reached its end and stopped. Only a `.ay` or
+    /// SAP tune that gives its length does.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn finished(&self) -> bool {
         match &self.inner {
             Inner::Ay(pump) => pump.is_finished(),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => pump.is_finished(),
             _ => false,
         }
     }
@@ -1007,6 +1040,8 @@ impl Player {
             Inner::Nsf(_) => false,
             #[cfg(feature = "gbs")]
             Inner::Gbs(_) => false,
+            #[cfg(feature = "sap")]
+            Inner::Sap(_) => false,
             #[cfg(feature = "ym")]
             Inner::Ym(_) => false,
         }
@@ -1098,6 +1133,8 @@ impl Player {
             Inner::Nsf(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "gbs")]
             Inner::Gbs(pump) => CorePlayer::position(pump.as_ref()),
+            #[cfg(feature = "sap")]
+            Inner::Sap(pump) => CorePlayer::position(pump.as_ref()),
             #[cfg(feature = "ym")]
             Inner::Ym(pump) => CorePlayer::position(pump.as_ref()),
         }
@@ -1442,6 +1479,73 @@ impl GbsMeta {
     #[must_use]
     pub fn start_song(&self) -> usize {
         self.inner.start_song
+    }
+}
+
+/// Header metadata for a SAP tune.
+#[cfg(feature = "sap")]
+#[wasm_bindgen]
+pub struct SapMeta {
+    inner: play198x_core::metadata::SapMeta,
+}
+
+#[cfg(feature = "sap")]
+#[wasm_bindgen(js_name = sapMeta)]
+pub fn sap_meta(bytes: &[u8]) -> Result<SapMeta, JsError> {
+    let file = play198x_core::player::sap::format::parse(bytes)
+        .map_err(|err| JsError::new(&err.to_string()))?;
+    Ok(SapMeta {
+        inner: play198x_core::metadata::sap_meta(&file),
+    })
+}
+
+#[cfg(feature = "sap")]
+#[wasm_bindgen]
+impl SapMeta {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn title(&self) -> String {
+        self.inner.title.clone()
+    }
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn author(&self) -> String {
+        self.inner.author.clone()
+    }
+    /// When it was written: a year, or as much of the date as is known.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn date(&self) -> String {
+        self.inner.date.clone()
+    }
+    /// Whether it was written for two sound chips, one for each speaker.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn stereo(&self) -> bool {
+        self.inner.stereo
+    }
+    #[wasm_bindgen(js_name = songCount)]
+    #[must_use]
+    pub fn song_count(&self) -> usize {
+        self.inner.songs.len()
+    }
+    #[wasm_bindgen(getter, js_name = startSong)]
+    #[must_use]
+    pub fn start_song(&self) -> usize {
+        self.inner.start_song
+    }
+    /// How long a song lasts, or `undefined` when the file doesn't say.
+    #[wasm_bindgen(js_name = songDurationMs)]
+    #[must_use]
+    pub fn song_duration_ms(&self, song: usize) -> Option<f64> {
+        let duration = self.inner.songs.get(song)?.duration?;
+        Some(duration.as_secs_f64() * 1_000.0)
+    }
+    /// Whether a song goes round again rather than ending.
+    #[wasm_bindgen(js_name = songLoops)]
+    #[must_use]
+    pub fn song_loops(&self, song: usize) -> bool {
+        self.inner.songs.get(song).is_some_and(|song| song.loops)
     }
 }
 

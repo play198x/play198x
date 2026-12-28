@@ -16,6 +16,7 @@ player for vintage formats.
 | PSID (`.sid`, callable and ROM-free) | Commodore 64 |
 | NSF (`.nsf`, without extra sound chips) | Nintendo Entertainment System |
 | GBS (`.gbs`) | Nintendo Game Boy and Game Boy Color |
+| SAP (`.sap`) | Atari 400, 800, XL and XE |
 | YM (`.ym`: YM2, YM3, YM5 and YM6) | Atari ST, mostly |
 | Koala Painter | Commodore 64 |
 | Advanced Art Studio | Commodore 64 |
@@ -117,11 +118,11 @@ than after.
 ### Playing audio
 
 `Player` wraps a decoded ProTracker module, ZX Spectrum `.ay` tune, callable PSID tune,
-NES `.nsf`, Game Boy `.gbs` or Atari ST `.ym` tune behind one transport. It is built for an `AudioWorkletProcessor`: construct it
+NES `.nsf`, Game Boy `.gbs`, Atari 8-bit `.sap` or Atari ST `.ym` tune behind one transport. It is built for an `AudioWorkletProcessor`: construct it
 once inside the worklet, then call `render` from `process()` — called roughly
 every 2.7 ms at 48 kHz, 128 frames (`Player.renderQuantum()`) at a time.
 
-The constructor's `song` argument selects an `.ay`, PSID, NSF or GBS subtune; YM tunes and modules
+The constructor's `song` argument selects an `.ay`, PSID, NSF, GBS or SAP subtune; YM tunes and modules
 ignore it.
 Use `ayMeta(bytes)` before constructing the player to read the tune's author,
 notes, song count, song names, and each song's declared play and fade lengths.

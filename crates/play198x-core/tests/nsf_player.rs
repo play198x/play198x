@@ -7,7 +7,7 @@ use play198x_core::player::nsf::{
     NsfPlayer,
     format::{NsfError, Region, parse},
 };
-use play198x_core::player::pump::{FramePump, FrameSource, VOICES};
+use play198x_core::player::pump::{FramePump, FrameSource};
 
 const RATE: u32 = 48_000;
 
@@ -231,7 +231,7 @@ fn each_voice_can_be_heard_named_and_muted_apart() {
     for _ in 0..4 {
         player.frame().unwrap();
     }
-    let loud: Vec<bool> = (0..VOICES)
+    let loud: Vec<bool> = (0..5)
         .map(|voice| peak(player.voice_samples(voice)) > 0.05)
         .collect();
     assert_eq!(loud, [true, true, true, false, false]);
@@ -244,7 +244,7 @@ fn each_voice_can_be_heard_named_and_muted_apart() {
     assert_eq!(player.voice_pitch(3), None);
     assert_eq!(player.voice_pitch(4), None);
 
-    for voice in 0..VOICES {
+    for voice in 0..5 {
         player.set_voice_muted(voice, true);
     }
     let mut pump = FramePump::new(player);

@@ -192,6 +192,47 @@ final class TuneTests: XCTestCase {
         XCTAssertEqual(Notes.name(midi: player.position.notes.2), "")
     }
 
+    /// Two songs, the first 200 ms long, that hold A-4 on the first channel.
+    static func sap(stereo: Bool = false) -> Data {
+        var bytes = Data(
+            """
+            SAP\r
+            AUTHOR "Nobody"\r
+            NAME "Tone"\r
+            DATE "2026"\r
+            SONGS 2\r
+            \(stereo ? "STEREO\r\n" : "")TYPE B\r
+            INIT 2000\r
+            PLAYER 200A\r
+            TIME 00:00.2\r
+
+            """.utf8)
+        bytes += [0xFF, 0xFF, 0x00, 0x20, 0x0A, 0x20]
+        return bytes + [0xA9, 71, 0x8D, 0x00, 0xD2, 0xA9, 0xA8, 0x8D, 0x01, 0xD2, 0x60]
+    }
+
+    @MainActor func testPlaysAnAtariTune() throws {
+        let tune = try openTune(Self.sap(), name: "test.sap")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Tone", "Nobody", "2026"])
+        XCTAssertEqual(tune.format, "Atari 8-bit tune")
+        XCTAssertEqual([tune.info.songs, tune.info.song, tune.info.channels], [2, 0, 4])
+        XCTAssertEqual((0..<4).map(tune.channelName), ["1", "2", "3", "4"])
+        XCTAssertEqual(tune.duration, 0.2)
+        XCTAssertEqual(try tune.song(1).duration, 0)
+        XCTAssertFalse(tune.canSeek)
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_000).max() ?? 0, 0.01)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.0), "A-4")
+        _ = Self.render(tune, frames: 1_000)
+        XCTAssertEqual(tune.status, P198_STATUS_FINISHED)
+
+        let stereo = try openTune(Self.sap(stereo: true), name: "stereo.sap")
+        XCTAssertEqual(stereo.format, "Atari 8-bit tune, for two sound chips")
+        XCTAssertEqual((0..<8).map(stereo.channelName), ["L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4"])
+    }
+
     /// Two seconds that hold A-4 on channel B, as a YM5 tune.
     static func ym() -> Data {
         func number(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }

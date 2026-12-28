@@ -311,13 +311,18 @@ fn a_uniform_sweep_reaches_every_rule_once_the_signals_are_real() {
     // The counterpart to the sweep above: the same shape of loop over fixtures
     // that do carry the signals, so each rule is pinned to a positive
     // identification rather than only the one a uniform fill can reach.
-    let cases: [(Vec<u8>, Format, Confidence); 10] = [
+    let cases: [(Vec<u8>, Format, Confidence); 11] = [
         (synthetic_module(), Format::ProTracker, Confidence::Certain),
         (synthetic_ilbm(32, 16), Format::Ilbm, Confidence::Certain),
         (ay_header(), Format::Ay, Confidence::Certain),
         (sid_header(), Format::Sid, Confidence::Certain),
         (nsf_header(), Format::Nsf, Confidence::Certain),
         (gbs_header(), Format::Gbs, Confidence::Certain),
+        (
+            b"SAP\r\nTYPE B\r\n".to_vec(),
+            Format::Sap,
+            Confidence::Certain,
+        ),
         (b"YM6!LeOnArD!".to_vec(), Format::Ym, Confidence::Certain),
         (synthetic_koala(), Format::Koala, Confidence::Certain),
         (

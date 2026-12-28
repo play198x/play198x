@@ -16,6 +16,7 @@
 //! | PSID/RSID | `PSID` or `RSID` at 0 and at least [`SID_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | NSF | `NESM` and a 0x1A byte at 0 and at least [`NSF_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | GBS | `GBS` at 0 and at least [`GBS_MIN_LEN`] bytes | [`Confidence::Certain`] |
+//! | SAP | `SAP` and a line end at 0 | [`Confidence::Certain`] |
 //! | Koala | load address `0x6000` **and** length 10,003 | [`Confidence::Certain`] |
 //! | DEGAS Elite, compressed | a mode word with the top bit set, and a screen that unpacks | [`Confidence::Certain`] |
 //! | NEOchrome | length exactly 32,128, a zero word, then a screen mode | [`Confidence::Probable`] |
@@ -106,6 +107,9 @@ pub enum Format {
     /// Game Boy Sound System tune: a game's own music code. Playing one needs
     /// the `gbs` feature; identifying one does not.
     Gbs,
+    /// A SAP tune: an Atari 8-bit program's own music code. Playing one needs
+    /// the `sap` feature; identifying one does not.
+    Sap,
 }
 
 /// How much the evidence behind an identification is worth.
@@ -142,6 +146,9 @@ pub const NSF_MIN_LEN: usize = 0x80;
 
 /// A GBS header. A file this short holds no music code.
 pub const GBS_MIN_LEN: usize = 0x70;
+
+/// The first line of a SAP file's header, which is text.
+pub const SAP_MAGIC: &[u8] = b"SAP\r\n";
 
 /// Work out what `bytes` are.
 ///
@@ -191,6 +198,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 
     if bytes.len() >= GBS_MIN_LEN && bytes.starts_with(b"GBS") {
         return Some((Format::Gbs, Confidence::Certain));
+    }
+
+    if bytes.starts_with(SAP_MAGIC) {
+        return Some((Format::Sap, Confidence::Certain));
     }
 
     if is_ym(bytes) {

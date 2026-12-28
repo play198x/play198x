@@ -26,8 +26,9 @@
 
 use super::{Player, Position};
 
-/// The most voices any format has: the NES sound chip's five channels.
-pub const VOICES: usize = 5;
+/// The most voices any format has: an Atari tune for two sound chips, with
+/// four channels each.
+pub const VOICES: usize = 8;
 
 /// Something that produces audio exactly one frame at a time.
 ///

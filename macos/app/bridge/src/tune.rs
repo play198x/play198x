@@ -10,7 +10,7 @@ use play198x_core::player::pump::{FramePump, FrameSource};
 
 use crate::song::{Song, Source};
 
-pub const CHANNELS: usize = 5;
+pub const CHANNELS: usize = 8;
 /// Frames of history, over a second at 48 kHz. Bluetooth speakers can be a
 /// good part of that behind.
 const HISTORY: usize = 65_536;
@@ -46,31 +46,26 @@ impl Moment {
     }
 
     /// Three words: 40 bits of time, which last 264 days, with the place, then
-    /// ten bytes of channels.
+    /// two of channels.
     fn pack(self) -> [u64; 3] {
         let place = u64::from_be_bytes([0, 0, 0, 0, 0, self.order, self.pattern, self.row]);
-        let [a, b, c, d, e] = self.channels;
-        let channels = u64::from_be_bytes([a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1]);
-        let last = u64::from(u16::from_be_bytes([e.0, e.1]));
-        [self.elapsed << 24 | place, channels, last]
+        let [samples, notes] = [self.channels.map(|it| it.0), self.channels.map(|it| it.1)];
+        [
+            self.elapsed << 24 | place,
+            u64::from_be_bytes(samples),
+            u64::from_be_bytes(notes),
+        ]
     }
 
-    fn unpack([place, channels, last]: [u64; 3]) -> Self {
+    fn unpack([place, samples, notes]: [u64; 3]) -> Self {
         let [.., order, pattern, row] = place.to_be_bytes();
-        let c = channels.to_be_bytes();
-        let [.., sample, note] = last.to_be_bytes();
+        let (samples, notes) = (samples.to_be_bytes(), notes.to_be_bytes());
         Self {
             order,
             pattern,
             row,
             elapsed: place >> 24,
-            channels: [
-                (c[0], c[1]),
-                (c[2], c[3]),
-                (c[4], c[5]),
-                (c[6], c[7]),
-                (sample, note),
-            ],
+            channels: std::array::from_fn(|channel| (samples[channel], notes[channel])),
         }
     }
 }
@@ -121,7 +116,7 @@ impl Voices for Engine {
     }
 
     fn voices(&mut self, out: &mut [f32], mut each: impl FnMut([f32; CHANNELS])) {
-        self.render_with(out, |[a, b, c, d]| each([a, b, c, d, 0.0]));
+        self.render_with(out, |[a, b, c, d]| each([a, b, c, d, 0.0, 0.0, 0.0, 0.0]));
     }
 
     fn now(&self) -> Moment {
@@ -347,6 +342,16 @@ impl Transport {
                     Status::Going
                 }
             }
+            Source::Sap(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.source().last_error().is_some() {
+                    Status::Failed
+                } else if pump.is_finished() {
+                    Status::Finished
+                } else {
+                    Status::Going
+                }
+            }
             Source::Sid(pump) => {
                 self.record(pump.as_mut(), out);
                 if pump.source().last_error().is_some() {
@@ -382,8 +387,8 @@ impl Transport {
             let (block, next) = rest.split_at_mut(room.min(rest.len()));
             let start = written;
             player.voices(block, |voices| {
-                let [a, b, c, d, e] = voices.map(|voice| (voice * 127.0) as i8 as u8);
-                let bytes = u64::from_le_bytes([a, b, c, d, e, 0, 0, 0]);
+                let bytes = voices.map(|voice| (voice * 127.0) as i8 as u8);
+                let bytes = u64::from_le_bytes(bytes);
                 self.waves[written as usize % HISTORY].store(bytes, Ordering::Relaxed);
                 written += 1;
             });
@@ -545,7 +550,7 @@ mod tests {
     #[test]
     fn a_ym_tune_seeks_and_loops() {
         let (transport, mut source) = play(ym(), Format::Ym, None);
-        let voice = |note| [(0, 0), (0, note), (0, 0), (0, 0), (0, 0)];
+        let voice = |note| std::array::from_fn(|voice| (0, if voice == 1 { note } else { 0 }));
         transport.render(&mut source, &mut [0.0; 9_600]);
         assert_eq!(transport.moment(0).channels, voice(69));
 
@@ -612,6 +617,45 @@ mod tests {
     }
 
     #[test]
+    fn an_atari_tune_for_two_chips_reports_eight_voices_and_its_end() {
+        // init: hold 440 Hz on the first chip's first channel and 880 Hz on
+        // the second's last; RTS. play: that RTS.
+        let writes = [(0x00, 71), (0x01, 0xa8), (0x16, 35), (0x17, 0xa8)];
+        let code = writes
+            .iter()
+            .flat_map(|&(register, value)| [0xa9, value, 0x8d, register, 0xd2]);
+        let mut bytes = b"SAP\r\nSTEREO\r\nTYPE B\r\nINIT 2000\r\nPLAYER 2014\r\n\
+            TIME 00:00.2\r\n\xff\xff\x00\x20\x14\x20"
+            .to_vec();
+        bytes.extend(code);
+        bytes.push(0x60);
+
+        let (transport, mut source) = play(bytes, Format::Sap, None);
+        for _ in 0..18 {
+            transport.render(&mut source, &mut [0.0; 1_024]);
+        }
+        let notes = transport.moment(0).channels.map(|(_, note)| note);
+        assert_eq!(notes, [69, 0, 0, 0, 0, 0, 0, 81]);
+        let mut wave = [0; 256];
+        transport.wave(0, 7, &mut wave);
+        assert!(wave.iter().max() > wave.iter().min());
+        assert_eq!(transport.status(), 0);
+        transport.render(&mut source, &mut [0.0; 1_024]);
+        assert_eq!(transport.status(), 1, "after 200 ms");
+
+        let recorded = b"SAP\r\nTYPE R\r\n\xff\xff\x00".to_vec();
+        assert!(!song::sap_opens(&recorded));
+        let refused = song::open(recorded.into(), Format::Sap, None, 48_000).err();
+        assert_eq!(
+            refused.as_deref(),
+            Some(
+                "This is a recording of what a program sent to the sound chip, a kind of SAP \
+                 file Play198x can't play."
+            )
+        );
+    }
+
+    #[test]
     fn an_nes_tune_reports_five_voices() {
         // init: hold 440 Hz on the first pulse and start a sample on the
         // fifth channel; RTS. play: that RTS.
@@ -645,7 +689,7 @@ mod tests {
         }
         let quiet = (0, 0);
         assert_eq!(
-            transport.moment(0).channels,
+            transport.moment(0).channels[..5],
             [(0, 69), quiet, quiet, quiet, quiet]
         );
         let moving = |channel| {

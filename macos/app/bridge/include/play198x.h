@@ -81,6 +81,9 @@ typedef enum {
     P198_KIND_YM = 4,
     /// Four channels: two pulses, the wave channel and noise.
     P198_KIND_GBS = 5,
+    /// Four channels, and perhaps a fifth for the computer's own speaker. Or
+    /// eight for two sound chips: the left one's first.
+    P198_KIND_SAP = 6,
 } P198TuneKind;
 
 typedef struct {
@@ -108,8 +111,8 @@ typedef struct {
     /// The sample and note each channel is sounding. Both count from 1, with
     /// zero for a quiet channel; notes run from C-1 to B-3. A chip tune has no
     /// samples, and its notes are MIDI's, with A-4 at 69.
-    uint8_t samples[5];
-    uint8_t notes[5];
+    uint8_t samples[8];
+    uint8_t notes[8];
 } P198Position;
 
 /// One channel's entry in one row. The note and sample are zero when empty.

@@ -30,7 +30,13 @@ pub mod metadata;
 pub mod motion;
 pub mod probe;
 
-#[cfg(any(feature = "ay", feature = "gbs", feature = "nsf", feature = "sid"))]
+#[cfg(any(
+    feature = "ay",
+    feature = "gbs",
+    feature = "nsf",
+    feature = "sap",
+    feature = "sid"
+))]
 pub mod host;
 pub mod player;
 

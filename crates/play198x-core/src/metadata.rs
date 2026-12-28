@@ -22,6 +22,8 @@
 //! of a name carrying an accent or a box-drawing byte comes back mangled or
 //! empty.
 
+use std::time::Duration;
+
 use crate::decode::Image;
 use crate::engine::{Engine, Timing};
 use crate::probe::Format;
@@ -289,6 +291,50 @@ pub fn gbs_meta(file: &crate::player::gbs::format::GbsFile) -> GbsMeta {
         copyright: file.copyright.clone(),
         songs: file.songs,
         start_song: usize::from(file.start_song - 1),
+    }
+}
+
+/// What a SAP header says about itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SapMeta {
+    pub title: String,
+    pub author: String,
+    /// When it was written: a year, or as much of the date as is known.
+    pub date: String,
+    /// Zero-based selected song.
+    pub start_song: usize,
+    /// Whether it was written for two sound chips, one for each speaker.
+    pub stereo: bool,
+    pub songs: Vec<SapSong>,
+}
+
+/// One song in a SAP file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SapSong {
+    /// `None` when the file doesn't say.
+    pub duration: Option<Duration>,
+    /// It goes round again rather than ending.
+    pub loops: bool,
+}
+
+/// Describe a SAP tune. The format writes `<?>` for what it doesn't know,
+/// which comes back empty.
+#[cfg(feature = "sap")]
+#[must_use]
+pub fn sap_meta(file: &crate::player::sap::format::SapFile) -> SapMeta {
+    let song = |length: &Option<crate::player::sap::format::Length>| SapSong {
+        duration: length.map(|it| it.duration),
+        loops: length.is_some_and(|it| it.loops),
+    };
+    SapMeta {
+        title: file.title.clone(),
+        author: file.author.clone(),
+        date: file.date.clone(),
+        start_song: usize::from(file.start_song),
+        stereo: file.stereo,
+        songs: file.lengths.iter().map(song).collect(),
     }
 }
 

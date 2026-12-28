@@ -222,6 +222,46 @@ fn a_gbs_tune_plays_through_four_voices() {
 }
 
 #[wasm_bindgen_test]
+fn a_sap_tune_plays_through_four_voices_or_eight() {
+    // init: LDA #71; STA $D200; LDA #$A8; STA $D201; RTS. play: that RTS.
+    let tune = |header: &str| {
+        let header = format!(
+            "SAP\r\nNAME \"Tune\"\r\nSONGS 2\r\nDEFSONG 1\r\nTYPE B\r\nINIT 2000\r\n\
+             PLAYER 200A\r\n{header}TIME 00:00.05\r\n"
+        );
+        let mut bytes = header.into_bytes();
+        bytes.extend([0xff, 0xff, 0x00, 0x20, 0x0a, 0x20]);
+        bytes.extend([
+            0xa9, 71, 0x8d, 0x00, 0xd2, 0xa9, 0xa8, 0x8d, 0x01, 0xd2, 0x60,
+        ]);
+        bytes
+    };
+    let bytes = tune("");
+    let probed = play198x_web::probe(&bytes).expect("a SAP header");
+    assert_eq!(probed.format(), "sap");
+    let meta = play198x_web::sap_meta(&bytes).expect("a SAP header");
+    assert_eq!((meta.title().as_str(), meta.song_count()), ("Tune", 2));
+    assert_eq!((meta.start_song(), meta.stereo()), (1, false));
+    assert_eq!(meta.song_duration_ms(0), Some(50.0));
+    assert_eq!(meta.song_duration_ms(1), None);
+
+    let mut player = play198x_web::Player::new(&bytes, 0, 48_000).expect("a playable tune");
+    assert_eq!(player.voice_count(), 4);
+    for _ in 0..18 {
+        player.render(128);
+    }
+    assert_eq!(player.voice_note(0), 58, "A-4");
+    assert_eq!(player.voice_note(1), 0);
+    assert!(!player.finished());
+    player.render(128);
+    assert!(player.finished(), "after 50 ms");
+
+    let stereo = play198x_web::Player::new(&tune("STEREO\r\n"), 0, 48_000);
+    assert_eq!(stereo.expect("a playable tune").voice_count(), 8);
+    assert!(play198x_web::Player::new(&bytes, 2, 48_000).is_err());
+}
+
+#[wasm_bindgen_test]
 fn an_ay_file_probes_as_certain_even_though_this_shell_cannot_play_it() {
     let probed = play198x_web::probe(&ay_header()).expect("a full-length ZXAY/EMUL header");
     assert_eq!(probed.format(), "ay");
@@ -598,7 +638,7 @@ fn a_voice_can_be_seen_named_and_muted() {
     assert_eq!(player.voice_count(), 4);
     player.render(128);
     let voices = player.debug_voices();
-    assert_eq!(voices.len(), 5 * 128, "room for the most any tune has");
+    assert_eq!(voices.len(), 8 * 128, "room for the most any tune has");
     let loud = |voice: usize| voices[voice * 128..][..128].iter().any(|&it| it != 0.0);
     assert!(loud(0) && !loud(1), "only the first channel has a note");
     assert_eq!(player.voice_sample(0), 1);

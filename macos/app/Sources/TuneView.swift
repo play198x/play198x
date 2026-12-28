@@ -261,14 +261,16 @@ private struct ChannelStrip: View {
     private var spoken: String {
         let name = player.tune.channelName(channel)
         if name.count == 1 { return "channel \(name)" }
+        // One of two sound chips, each playing to a speaker.
+        if name.count == 2 { return "\(name.first == "L" ? "left" : "right") channel \(name.suffix(1))" }
         return name.hasPrefix("Pulse") ? name.lowercased() : "the \(name.lowercased())"
     }
 
     private var sounding: (note: String, sample: String) {
         let position = player.position
         let (s, n) = (position.samples, position.notes)
-        let samples = [s.0, s.1, s.2, s.3, s.4]
-        let notes = [n.0, n.1, n.2, n.3, n.4]
+        let samples = [s.0, s.1, s.2, s.3, s.4, s.5, s.6, s.7]
+        let notes = [n.0, n.1, n.2, n.3, n.4, n.5, n.6, n.7]
         if !player.tune.isModule {
             return (notes.indices.contains(channel) ? Notes.name(midi: notes[channel]) : "", "")
         }
@@ -385,6 +387,7 @@ private struct TuneDetails: View {
         switch tune.info.kind {
         case P198_KIND_SID: "Released"
         case P198_KIND_NSF, P198_KIND_GBS: "Copyright"
+        case P198_KIND_SAP: "Date"
         default: "Notes"
         }
     }

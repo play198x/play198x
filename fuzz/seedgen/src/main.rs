@@ -11,6 +11,7 @@ mod gbs;
 mod images;
 mod modules;
 mod nsf;
+mod sap;
 mod sid;
 mod ym;
 
@@ -57,6 +58,7 @@ pub struct Media {
     pub sids: Vec<(String, Vec<u8>)>,
     pub nsfs: Vec<(String, Vec<u8>)>,
     pub gbss: Vec<(String, Vec<u8>)>,
+    pub saps: Vec<(String, Vec<u8>)>,
     pub yms: Vec<(String, Vec<u8>)>,
 }
 
@@ -71,6 +73,7 @@ impl Media {
             .chain(&self.sids)
             .chain(&self.nsfs)
             .chain(&self.gbss)
+            .chain(&self.saps)
             .chain(&self.yms)
     }
 }
@@ -91,6 +94,7 @@ fn main() {
         sids: sid::all(&mut seeds),
         nsfs: nsf::all(&mut seeds),
         gbss: gbs::all(&mut seeds),
+        saps: sap::all(&mut seeds),
         yms: ym::all(&mut seeds),
     };
     probe(&mut seeds, &media);
@@ -121,6 +125,10 @@ fn probe(seeds: &mut Seeds, media: &Media) {
     let mut gbs = b"GBS\x01".to_vec();
     gbs.resize(play198x_core::probe::GBS_MIN_LEN, 0);
     items.push(("gbs-shortest-header".into(), gbs));
+    items.push((
+        "sap-first-line".into(),
+        play198x_core::probe::SAP_MAGIC.to_vec(),
+    ));
     // An ANIM is named from its first twelve bytes.
     items.push(("anim-header-only".into(), b"FORM\0\0\0\x04ANIM".to_vec()));
     seeds.target(

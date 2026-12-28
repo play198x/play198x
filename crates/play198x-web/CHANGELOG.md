@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0] - 2026-12-28
+
+### Added
+
+- `Player` plays Atari 8-bit music (`.sap`). `voiceCount` is 4, or 5
+  when the computer's own speaker plays too, or 8 for a tune written for two
+  sound chips, the left one's first. `finished` becomes
+  true when a song that gives its length reaches it.
+- `sapMeta` reads a tune's title, author, date and song count, whether it is in
+  stereo, and each song's length.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added
