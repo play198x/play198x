@@ -51,6 +51,8 @@ final class Tune: @unchecked Sendable {
         case P198_KIND_YM: ["A", "B", "C"]
         case P198_KIND_NSF: ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Samples"]
         case P198_KIND_GBS: ["Pulse 1", "Pulse 2", "Wave", "Noise"]
+        case P198_KIND_SAP where info.channels == 5: ["1", "2", "3", "4", "Speaker"]
+        case P198_KIND_SAP where info.channels == 8: ["L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4"]
         default: [String]()
         }
         return names.indices.contains(channel) ? names[channel] : "\(channel + 1)"

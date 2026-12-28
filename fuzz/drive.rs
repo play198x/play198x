@@ -30,6 +30,8 @@ use play198x_core::player::gbs::format as gbs_format;
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format as nsf_format;
 use play198x_core::player::pump::{FramePump, FrameSource};
+use play198x_core::player::sap::SapPlayer;
+use play198x_core::player::sap::format as sap_format;
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format as sid_format;
 use play198x_core::player::ym::{self, YmPlayer};
@@ -58,7 +60,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 13] = [
+pub const FORMATS: [Format; 14] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -72,6 +74,7 @@ pub const FORMATS: [Format; 13] = [
     Format::Neochrome,
     Format::Ym,
     Format::Gbs,
+    Format::Sap,
 ];
 
 /// Decode `bytes` as a still picture of `format`, and describe the result.
@@ -413,6 +416,51 @@ pub fn gbs_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
     probe!(pump_player.source().last_error());
 }
 
+/// Parse a SAP file without running it.
+pub fn sap_parse(bytes: &[u8]) {
+    let result = sap_format::parse(bytes);
+    probe!(result.as_ref().map(sap_header));
+    if let Ok(file) = &result {
+        probe!(metadata::sap_meta(file));
+    }
+}
+
+/// A SAP file's header fields and the shape of its blocks, not their bytes.
+fn sap_header(file: &sap_format::SapFile) -> impl std::fmt::Debug + '_ {
+    let blocks = file.blocks.iter();
+    let shapes: Vec<_> = blocks.map(|it| (it.address, it.data.len())).collect();
+    (
+        (file.kind, file.songs, file.start_song, file.lines_per_call),
+        (&file.title, &file.author, &file.date),
+        (file.stereo, file.ntsc, &file.lengths),
+        shapes,
+    )
+}
+
+/// Run a SAP tune's init routine, then `frames` pictures: some direct, the
+/// rest through the frame pump.
+pub fn sap_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
+    let result = SapPlayer::new(bytes, song, rate);
+    crate::common::probe_err(&result);
+    let Ok(mut player) = result else {
+        return;
+    };
+    probe!(sap_header(&player.file));
+    let direct = frames / 2;
+    for _ in 0..direct {
+        probe!(player.frame());
+        probe!(player.last_error());
+    }
+    let per_frame = (rate as usize / 50).max(1);
+    let ending = player.ends_after();
+    let mut pump_player = FramePump::new(player);
+    if let Some(length) = ending {
+        pump_player.end_after(length, 0);
+    }
+    pump(&mut pump_player, per_frame * (frames - direct));
+    probe!(pump_player.source().last_error());
+}
+
 /// Read a YM tune, describe it, and play `frames` of its frames with a seek
 /// half way.
 pub fn ym_play(bytes: &[u8], place: u64, rate: u32, frames: usize) {
@@ -524,6 +572,11 @@ pub fn play_any(bytes: &[u8]) {
             gbs_parse(bytes);
             let song = gbs_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
             gbs_play(bytes, song, 22_050, 2);
+        }
+        Format::Sap => {
+            sap_parse(bytes);
+            let song = sap_format::parse(bytes).map_or(0, |file| usize::from(file.start_song));
+            sap_play(bytes, song, 22_050, 2);
         }
         Format::Ym => ym_play(bytes, 0, 22_050, 2),
         _ => {}

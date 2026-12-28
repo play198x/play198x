@@ -104,6 +104,8 @@ fn rendering_allocates_nothing() {
     nsf_render_allocates_nothing();
     #[cfg(feature = "gbs")]
     gbs_render_allocates_nothing();
+    #[cfg(feature = "sap")]
+    sap_render_allocates_nothing();
     #[cfg(feature = "ym")]
     ym_render_allocates_nothing();
 }
@@ -136,6 +138,27 @@ fn ym_render_allocates_nothing() {
         assert_eq!(stop_counting(), 0, "a YM render must not allocate");
     }
     assert!(buf.iter().any(|sample| sample.abs() > 0.05));
+}
+
+#[cfg(feature = "sap")]
+fn sap_render_allocates_nothing() {
+    use play198x_core::player::Player;
+    use play198x_core::player::pump::FramePump;
+    use play198x_core::player::sap::SapPlayer;
+
+    // init: RTS. play: LDA #$A8; STA $D201; STA $D211; RTS.
+    let mut bytes = b"SAP\r\nSTEREO\r\nTYPE B\r\nINIT 2000\r\nPLAYER 2001\r\n".to_vec();
+    bytes.extend([0xff, 0xff, 0x00, 0x20, 0x09, 0x20]);
+    bytes.extend([0x60, 0xa9, 0xa8, 0x8d, 0x01, 0xd2, 0x8d, 0x11, 0xd2, 0x60]);
+
+    let mut pump = FramePump::new(SapPlayer::new(&bytes, 0, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    for _ in 0..3 {
+        start_counting();
+        pump.render(&mut buf);
+        assert_eq!(stop_counting(), 0, "a SAP render must not allocate");
+    }
+    assert!(buf.iter().any(|sample| sample.abs() > 0.02));
 }
 
 #[cfg(feature = "gbs")]

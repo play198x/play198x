@@ -449,6 +449,7 @@ pub unsafe extern "C" fn p198_tune_info(tune: *const Tune) -> TuneInfo {
             Format::Nsf => 3,
             Format::Ym => 4,
             Format::Gbs => 5,
+            Format::Sap => 6,
             _ => 0,
         },
         songs: count(about.songs.len()),

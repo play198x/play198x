@@ -5,13 +5,17 @@ use std::time::Duration;
 
 use play198x_core::decode;
 use play198x_core::engine::{Engine, Timing};
-use play198x_core::metadata::{ay_meta, gbs_meta, module_meta, nsf_meta, sid_meta, ym_meta};
+use play198x_core::metadata::{
+    ay_meta, gbs_meta, module_meta, nsf_meta, sap_meta, sid_meta, ym_meta,
+};
 use play198x_core::player::ay::{AyPlayer, format as ay};
 use play198x_core::player::gbs::GbsPlayer;
 use play198x_core::player::gbs::format::{self as gbs, GbsError};
 use play198x_core::player::nsf::NsfPlayer;
 use play198x_core::player::nsf::format::{self as nsf, NsfError};
 use play198x_core::player::pump::FramePump;
+use play198x_core::player::sap::SapPlayer;
+use play198x_core::player::sap::format::{self as sap, SapError};
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format::{self as sid, Kind, SidError, SidFile};
 use play198x_core::player::ym::{self, YmError, YmPlayer};
@@ -25,6 +29,7 @@ pub enum Source {
     Ay(Box<FramePump<AyPlayer>>),
     Gbs(Box<FramePump<GbsPlayer>>),
     Nsf(Box<FramePump<NsfPlayer>>),
+    Sap(Box<FramePump<SapPlayer>>),
     Sid(Box<FramePump<SidPlayer>>),
     Ym(Box<FramePump<YmPlayer>>),
 }
@@ -163,6 +168,34 @@ pub fn open(
             let pump = Box::new(FramePump::new(player));
             (Source::Gbs(pump), about, index, None)
         }
+        Format::Sap => {
+            let file = sap::parse(&bytes).map_err(sap_message)?;
+            let meta = sap_meta(&file);
+            let index = index.unwrap_or(meta.start_song);
+            let player = SapPlayer::new(&bytes, index, sample_rate).map_err(sap_message)?;
+            let format = if meta.stereo {
+                "Atari 8-bit tune, for two sound chips"
+            } else {
+                "Atari 8-bit tune"
+            };
+            let about = About {
+                format: format.to_owned(),
+                title: meta.title,
+                author: meta.author,
+                comment: meta.date,
+                songs: vec![String::new(); meta.songs.len()],
+                channels: player.voice_count() as u8,
+                duration: meta.songs[index].duration,
+                loops: meta.songs[index].loops,
+                ..About::default()
+            };
+            let length = player.ends_after();
+            let mut pump = Box::new(FramePump::new(player));
+            if let Some(length) = length {
+                pump.end_after(length, 0);
+            }
+            (Source::Sap(pump), about, index, None)
+        }
         Format::Ym => {
             let player = YmPlayer::new(&bytes, sample_rate).map_err(ym_message)?;
             let meta = ym_meta(player.ym());
@@ -212,6 +245,11 @@ pub fn nsf_opens(bytes: &[u8]) -> bool {
     nsf::parse(bytes).is_ok_and(|file| file.chip_bits == 0)
 }
 
+/// Whether this is a kind of SAP tune Play198x can play.
+pub fn sap_opens(bytes: &[u8]) -> bool {
+    sap::parse(bytes).is_ok()
+}
+
 /// Whether this is a kind of YM tune Play198x can play.
 pub fn ym_opens(bytes: &[u8]) -> bool {
     ym::parse(bytes).is_ok()
@@ -227,6 +265,22 @@ fn ym_message(error: YmError) -> String {
              Play198x can't play this kind."
         ),
         _ => "This YM file is damaged.".to_owned(),
+    }
+}
+
+fn sap_message(error: SapError) -> String {
+    match error {
+        SapError::UnsupportedFeature(what) => {
+            format!("This tune needs {what}, which Play198x can't play yet.")
+        }
+        SapError::Recording => {
+            "This is a recording of what a program sent to the sound chip, a kind of SAP \
+                                file Play198x can't play."
+                .to_owned()
+        }
+        SapError::NoSuchSong => "There is no such song in this file.".to_owned(),
+        SapError::Stopped => "This tune's own program stops before it plays.".to_owned(),
+        _ => "This SAP file is damaged, or newer than Play198x knows.".to_owned(),
     }
 }
 

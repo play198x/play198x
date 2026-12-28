@@ -7,7 +7,7 @@ pub mod format;
 
 use crate::host::nes::{ApuChannel, ApuRegion, NesHost};
 use crate::player::dc::DcBlocker;
-use crate::player::pump::{FrameSource, VOICES};
+use crate::player::pump::FrameSource;
 use format::{NsfError, NsfFile, Region};
 
 /// Where the tune's routines return to. Nothing answers here on the host, so
@@ -19,6 +19,8 @@ const INIT_BUDGET: u32 = 2 * 1_789_773;
 /// Samples the chip may hold before they are taken from it, well inside the
 /// 1/50 s it makes room for.
 const DRAIN_AT: usize = 64;
+
+const VOICES: usize = 5;
 
 const CHANNELS: [ApuChannel; VOICES] = [
     ApuChannel::Pulse1,
