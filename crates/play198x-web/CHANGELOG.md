@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0] - 2026-12-28
+
+### Added
+
+- `Player` plays Game Boy music (`.gbs`), with `voiceCount` 4 for its two
+  pulses, wave channel and noise.
+- `gbsMeta` reads a tune's title, author, copyright and song count.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

@@ -331,6 +331,14 @@ impl Transport {
                 self.record(pump.as_mut(), out);
                 Status::Going
             }
+            Source::Gbs(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.source().last_error().is_some() {
+                    Status::Failed
+                } else {
+                    Status::Going
+                }
+            }
             Source::Nsf(pump) => {
                 self.record(pump.as_mut(), out);
                 if pump.source().last_error().is_some() {
@@ -558,6 +566,49 @@ mod tests {
         assert!(!song::ym_opens(&mix));
         let refused = song::open(mix.into(), Format::Ym, None, 48_000).err();
         assert!(refused.is_some_and(|message| message.starts_with("This is a MIX1 file")));
+    }
+
+    #[test]
+    fn a_game_boy_tune_reports_four_voices() {
+        // init: hold 440 Hz on the first pulse and start the noise; RET.
+        // play: that RET.
+        let writes = [
+            (0x12, 0xf0),
+            (0x13, 0xd6),
+            (0x14, 0x86),
+            (0x21, 0xf0),
+            (0x23, 0x80),
+        ];
+        let code = writes
+            .iter()
+            .flat_map(|&(register, value)| [0x3e, value, 0xe0, register]);
+        let mut bytes = vec![0; 0x70];
+        bytes[..6].copy_from_slice(b"GBS\x01\x01\x01");
+        bytes[6..14].copy_from_slice(&[0x00, 0x40, 0x00, 0x40, 0x14, 0x40, 0xfe, 0xff]);
+        bytes.extend(code);
+        bytes.push(0xc9);
+
+        let (transport, mut source) = play(bytes.clone(), Format::Gbs, None);
+        for _ in 0..20 {
+            transport.render(&mut source, &mut [0.0; 1_024]);
+        }
+        assert_eq!(
+            transport.moment(0).channels[..4],
+            [(0, 69), (0, 0), (0, 0), (0, 0)]
+        );
+        let moving = |channel| {
+            let mut wave = [0; 256];
+            transport.wave(0, channel, &mut wave);
+            wave.iter().max() > wave.iter().min()
+        };
+        assert_eq!([0, 1, 2, 3].map(moving), [true, false, false, true]);
+
+        bytes[0x70] = 0xd3;
+        let refused = song::open(bytes.into(), Format::Gbs, None, 48_000).err();
+        assert_eq!(
+            refused.as_deref(),
+            Some("This tune's own program stops before it plays.")
+        );
     }
 
     #[test]

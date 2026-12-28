@@ -26,6 +26,7 @@ pub fn all(seeds: &mut Seeds, media: &Media) {
     let ay = pick(&media.ays, "three-songs");
     let sid = pick(&media.sids, "psid-three-songs");
     let nsf = pick(&media.nsfs, "nsf-banked");
+    let gbs = pick(&media.gbss, "gbs-banked");
     let koala = pick(&media.images, "koala");
 
     let mut items = vec![
@@ -36,6 +37,7 @@ pub fn all(seeds: &mut Seeds, media: &Media) {
         item("plain-ay", ay.clone()),
         item("plain-sid", sid.clone()),
         item("plain-nsf", nsf.clone()),
+        item("plain-gbs", gbs.clone()),
         item("plain-empty", Vec::new()),
         // PowerPacked: a literal run, and one with every kind of match.
         item("pp20-module", powerpack(&module)),

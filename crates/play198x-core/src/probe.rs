@@ -15,6 +15,7 @@
 //! | `.ay` | `ZXAY` at 0, `EMUL` at 4, and at least [`AY_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | PSID/RSID | `PSID` or `RSID` at 0 and at least [`SID_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | NSF | `NESM` and a 0x1A byte at 0 and at least [`NSF_MIN_LEN`] bytes | [`Confidence::Certain`] |
+//! | GBS | `GBS` at 0 and at least [`GBS_MIN_LEN`] bytes | [`Confidence::Certain`] |
 //! | Koala | load address `0x6000` **and** length 10,003 | [`Confidence::Certain`] |
 //! | DEGAS Elite, compressed | a mode word with the top bit set, and a screen that unpacks | [`Confidence::Certain`] |
 //! | NEOchrome | length exactly 32,128, a zero word, then a screen mode | [`Confidence::Probable`] |
@@ -102,6 +103,9 @@ pub enum Format {
     /// needs the `ym` feature. Most are packed in an LHA archive, which
     /// [`crate::container`] opens.
     Ym,
+    /// Game Boy Sound System tune: a game's own music code. Playing one needs
+    /// the `gbs` feature; identifying one does not.
+    Gbs,
 }
 
 /// How much the evidence behind an identification is worth.
@@ -135,6 +139,9 @@ pub const SID_MIN_LEN: usize = 0x76;
 
 /// An NSF header. A file this short holds no music code.
 pub const NSF_MIN_LEN: usize = 0x80;
+
+/// A GBS header. A file this short holds no music code.
+pub const GBS_MIN_LEN: usize = 0x70;
 
 /// Work out what `bytes` are.
 ///
@@ -180,6 +187,10 @@ pub fn identify(bytes: &[u8]) -> Option<(Format, Confidence)> {
 
     if bytes.len() >= NSF_MIN_LEN && bytes.starts_with(b"NESM\x1a") {
         return Some((Format::Nsf, Confidence::Certain));
+    }
+
+    if bytes.len() >= GBS_MIN_LEN && bytes.starts_with(b"GBS") {
+        return Some((Format::Gbs, Confidence::Certain));
     }
 
     if is_ym(bytes) {

@@ -2,7 +2,7 @@
 
 `play198x-core`'s readers run under [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), looking for panics, hangs and runaway allocation on hostile input. The web player reads whatever file someone drops on the page, and the desktop thumbnailers run the core inside a file manager's process, so every byte it reads is untrusted. A crash is a bug in the reader: it should return a typed error instead. The family-wide rule is the 198x family's decision *Fuzz every reader of untrusted input* (private).
 
-The fuzz crate builds the core with every optional player, `ay`, `nsf`, `sid` and `ym`, on. Each target formats every result and error with `{:?}`, and errors with `{}` as well, so a panic in a `Debug` or `Display` impl counts too. A value holding a bulk buffer, such as an image's pixels or a tune's payload, is formatted by its fields and the buffer's length: those `Debug` impls are derived, and printing a megabyte of pixels on every run would only slow the fuzzer down. `drive.rs` holds what the targets do with bytes, so the `pipeline` target drives each reader exactly as that reader's own target does.
+The fuzz crate builds the core with every optional player, `ay`, `gbs`, `nsf`, `sid` and `ym`, on. Each target formats every result and error with `{:?}`, and errors with `{}` as well, so a panic in a `Debug` or `Display` impl counts too. A value holding a bulk buffer, such as an image's pixels or a tune's payload, is formatted by its fields and the buffer's length: those `Debug` impls are derived, and printing a megabyte of pixels on every run would only slow the fuzzer down. `drive.rs` holds what the targets do with bytes, so the `pipeline` target drives each reader exactly as that reader's own target does.
 
 | Target | What it reads |
 |---|---|
@@ -18,6 +18,8 @@ The fuzz crate builds the core with every optional player, `ay`, `nsf`, `sid` an
 | `sid-play` | `SidPlayer::new`, which runs the init routine on the ROM-free C64 host, then four play calls, laid out like `ay-play`. |
 | `nsf-parse` | `player::nsf::format::parse` and `metadata::nsf_meta`, with nothing run. |
 | `nsf-play` | `NsfPlayer::new`, which runs the init routine on the small NES host, then four play calls, laid out like `ay-play`. |
+| `gbs-parse` | `player::gbs::format::parse` and `metadata::gbs_meta`, with nothing run. |
+| `gbs-play` | `GbsPlayer::new`, which runs the init routine on the small Game Boy host, then four pictures' worth of the tune, laid out like `ay-play`. |
 | `ym-play` | `YmPlayer::new` and `metadata::ym_meta`, then four frames of the tune with a seek half way. |
 | `pipeline` | What a shell does with a dropped file: open the container, read its entries, identify each, then decode or play the first four. |
 
@@ -39,7 +41,7 @@ cargo fuzz run --sanitizer none container fuzz/corpus/container fuzz/seeds/conta
 
 ## Inputs
 
-- `seeds/<target>/` is generated, not committed: `seedgen` builds synthetic files with the Format198x writers (ILBM, ProTracker, Koala, Art Studio, SCREEN$, ADF), the `zip` writer, and minimal hand-built headers and bitstreams for ANIM deltas, PowerPacker, `.ay`, PSID/RSID and NSF. The `.ay`, SID and NSF seeds carry a few hand-assembled Z80 or 6502 instructions that program the sound chip and return, so playback reaches the CPU and the chip. There is a seed at every length a length-only rule accepts. `seedgen` checks that each target's reader accepts every seed. They come to about 17 MB, mostly disk images, which is why CI generates them on each run.
+- `seeds/<target>/` is generated, not committed: `seedgen` builds synthetic files with the Format198x writers (ILBM, ProTracker, Koala, Art Studio, SCREEN$, ADF), the `zip` writer, and minimal hand-built headers and bitstreams for ANIM deltas, PowerPacker, `.ay`, PSID/RSID, NSF and GBS. The `.ay`, SID, NSF and GBS seeds carry a few hand-assembled Z80, 6502 or Game Boy instructions that program the sound chip and return, so playback reaches the CPU and the chip. There is a seed at every length a length-only rule accepts. `seedgen` checks that each target's reader accepts every seed. They come to about 17 MB, mostly disk images, which is why CI generates them on each run.
 - `regressions/<target>/` holds minimised inputs that once crashed. Add the input with the fix, so CI replays it on every pull request.
 
 Never use real music, pictures, disk images or ROMs as seeds or regressions: they are usually copyrighted.

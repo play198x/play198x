@@ -3,6 +3,8 @@
 
 #[cfg(feature = "sid")]
 pub mod c64;
+#[cfg(feature = "gbs")]
+pub mod game_boy;
 #[cfg(feature = "ay")]
 pub mod memory;
 #[cfg(feature = "nsf")]

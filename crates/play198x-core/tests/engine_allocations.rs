@@ -102,6 +102,8 @@ fn rendering_allocates_nothing() {
     sid_render_allocates_nothing();
     #[cfg(feature = "nsf")]
     nsf_render_allocates_nothing();
+    #[cfg(feature = "gbs")]
+    gbs_render_allocates_nothing();
     #[cfg(feature = "ym")]
     ym_render_allocates_nothing();
 }
@@ -134,6 +136,28 @@ fn ym_render_allocates_nothing() {
         assert_eq!(stop_counting(), 0, "a YM render must not allocate");
     }
     assert!(buf.iter().any(|sample| sample.abs() > 0.05));
+}
+
+#[cfg(feature = "gbs")]
+fn gbs_render_allocates_nothing() {
+    use play198x_core::player::Player;
+    use play198x_core::player::gbs::GbsPlayer;
+    use play198x_core::player::pump::FramePump;
+
+    // init: RET. play: start a note on the first pulse, then RET.
+    let mut bytes = vec![0u8; 0x70];
+    bytes[..6].copy_from_slice(b"GBS\x01\x01\x01");
+    bytes[6..14].copy_from_slice(&[0x00, 0x40, 0x00, 0x40, 0x01, 0x40, 0xfe, 0xff]);
+    bytes.extend([0xc9, 0x3e, 0xf0, 0xe0, 0x12, 0x3e, 0x87, 0xe0, 0x14, 0xc9]);
+
+    let mut pump = FramePump::new(GbsPlayer::new(&bytes, 0, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    for _ in 0..3 {
+        start_counting();
+        pump.render(&mut buf);
+        assert_eq!(stop_counting(), 0, "a GBS render must not allocate");
+    }
+    assert!(buf.iter().any(|sample| sample.abs() > 0.02));
 }
 
 #[cfg(feature = "nsf")]

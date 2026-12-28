@@ -194,6 +194,34 @@ fn an_nsf_tune_plays_through_five_voices() {
 }
 
 #[wasm_bindgen_test]
+fn a_gbs_tune_plays_through_four_voices() {
+    // init: $FF12 = $F0, $FF13 = $D6, $FF14 = $86; RET. play: that RET.
+    let mut bytes = vec![0; 0x70];
+    bytes[..6].copy_from_slice(b"GBS\x01\x02\x02");
+    bytes[6..14].copy_from_slice(&[0x00, 0x40, 0x00, 0x40, 0x0c, 0x40, 0xfe, 0xff]);
+    bytes[0x10..0x14].copy_from_slice(b"Tune");
+    bytes.extend([
+        0x3e, 0xf0, 0xe0, 0x12, 0x3e, 0xd6, 0xe0, 0x13, 0x3e, 0x86, 0xe0, 0x14, 0xc9,
+    ]);
+    let probed = play198x_web::probe(&bytes).expect("a GBS header");
+    assert_eq!(probed.format(), "gbs");
+    let meta = play198x_web::gbs_meta(&bytes).expect("a GBS header");
+    assert_eq!((meta.title().as_str(), meta.song_count()), ("Tune", 2));
+    assert_eq!(meta.start_song(), 1);
+
+    let mut player = play198x_web::Player::new(&bytes, 0, 48_000).expect("a playable tune");
+    assert_eq!(player.voice_count(), 4);
+    for _ in 0..20 {
+        player.render(128);
+    }
+    assert_eq!(player.voice_note(0), 58, "A-4");
+    assert_eq!(player.voice_note(1), 0);
+    assert!(!player.seek_order(0));
+
+    assert!(play198x_web::Player::new(&bytes, 2, 48_000).is_err());
+}
+
+#[wasm_bindgen_test]
 fn an_ay_file_probes_as_certain_even_though_this_shell_cannot_play_it() {
     let probed = play198x_web::probe(&ay_header()).expect("a full-length ZXAY/EMUL header");
     assert_eq!(probed.format(), "ay");

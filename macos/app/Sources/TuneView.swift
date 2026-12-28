@@ -384,7 +384,7 @@ private struct TuneDetails: View {
     private var commentLabel: String {
         switch tune.info.kind {
         case P198_KIND_SID: "Released"
-        case P198_KIND_NSF: "Copyright"
+        case P198_KIND_NSF, P198_KIND_GBS: "Copyright"
         default: "Notes"
         }
     }

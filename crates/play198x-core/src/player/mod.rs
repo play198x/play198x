@@ -24,6 +24,8 @@ pub mod pump;
 
 #[cfg(feature = "ay")]
 pub mod ay;
+#[cfg(feature = "gbs")]
+pub mod gbs;
 #[cfg(feature = "nsf")]
 pub mod nsf;
 #[cfg(feature = "sid")]
@@ -31,9 +33,9 @@ pub mod sid;
 #[cfg(feature = "ym")]
 pub mod ym;
 
-#[cfg(any(feature = "ay", feature = "nsf", feature = "ym"))]
+#[cfg(any(feature = "ay", feature = "gbs", feature = "nsf", feature = "ym"))]
 mod dc;
-#[cfg(any(feature = "nsf", feature = "sid", feature = "ym"))]
+#[cfg(any(feature = "gbs", feature = "nsf", feature = "sid", feature = "ym"))]
 pub(crate) mod text;
 
 use crate::engine::ModulePosition;
