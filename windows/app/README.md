@@ -1,8 +1,8 @@
 # Play198x for Windows
 
-The native Windows app, built on WinUI. So far it plays every kind of tune, one
-file at a time. Pictures, animations and archives are still to come. The
-[plan](https://github.com/play198x/docs/blob/main/plans/2026-12-29-windows-app.md)
+The native Windows app, built on WinUI. So far it plays every kind of tune and
+shows every kind of picture and animation, one file at a time. Archives are still
+to come. The [plan](https://github.com/play198x/docs/blob/main/plans/2026-12-29-windows-app.md)
 says what comes next.
 
 It needs Windows 11 and version 2.6 of the

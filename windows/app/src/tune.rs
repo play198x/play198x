@@ -13,32 +13,15 @@ use crate::channels;
 use crate::details;
 use crate::paint::Paint;
 use crate::pattern;
+use crate::window::{self, File, MARGIN, symbol};
 
 /// How often to bring the time up to date and look for the end of the song.
 const TICK: Duration = Duration::from_millis(50);
 /// How long the slider must rest before the tune follows it.
 const SETTLE: Duration = Duration::from_millis(120);
-const MARGIN: f64 = 16.0;
-
-/// What `main` hands the window. It never changes.
-#[derive(Clone)]
-pub struct File(Rc<(String, Result<Rc<Player>, String>)>);
-
-impl File {
-    pub fn new(name: String, player: Result<Rc<Player>, String>) -> Self {
-        Self(Rc::new((name, player)))
-    }
-}
-
-impl PartialEq for File {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
-
 pub struct Window {
     name: String,
-    player: Result<Rc<Player>, String>,
+    player: Rc<Player>,
     song_problem: Option<String>,
     /// Where the slider has been put, until the tune gets there.
     target: Option<f64>,
@@ -67,17 +50,17 @@ pub enum Message {
 }
 
 impl Component for Window {
-    type Input = File;
+    type Input = File<Rc<Player>>;
     type Message = Message;
 
-    fn create(File(file): &File, _: &ComponentContext<Self>) -> Self {
+    fn create(file: &Self::Input, _: &ComponentContext<Self>) -> Self {
         Self {
-            name: file.0.clone(),
-            player: file.1.clone(),
+            name: file.name().to_owned(),
+            player: file.content().clone(),
             song_problem: None,
             target: None,
             shows_details: true,
-            width: 900.0,
+            width: 960.0,
             paint: Paint::new(ColorScheme::Light),
             redraw: Invalidator::new(),
             tick: None,
@@ -90,34 +73,45 @@ impl Component for Window {
             Message::Details => self.shows_details = !self.shows_details,
             Message::Scheme(scheme) => self.paint = Paint::new(scheme),
             Message::Size(size) => self.width = size.width,
-            message => {
-                if let Ok(player) = &self.player {
-                    self.change(&player.clone(), message, context);
-                }
-            }
+            message => self.change(&self.player.clone(), message, context),
         }
         self.redraw.invalidate();
-        let is_playing = self.player.as_ref().is_ok_and(|it| it.is_playing());
-        self.tick = is_playing.then(|| context.set_timeout(TICK, Message::Tick));
+        self.tick = self
+            .player
+            .is_playing()
+            .then(|| context.set_timeout(TICK, Message::Tick));
     }
 
-    fn view(&self, _: &File, context: &mut ViewContext<Self>) -> View {
+    fn view(&self, _: &Self::Input, context: &mut ViewContext<Self>) -> View {
         context.on_color_scheme(context.callback(Message::Scheme));
         context.on_window_size(context.callback(Message::Size));
-        context.window_visuals(
-            WindowVisuals::new()
-                .client_size(900.0, 620.0)
-                .backdrop(SystemBackdrop::Mica),
-        );
-        let content = match &self.player {
-            Ok(player) => self.page(player, context),
-            Err(problem) => TextBlock::new()
-                .text(problem)
-                .text_wrapping(TextWrapping::Wrap)
-                .margin(MARGIN)
-                .into(),
-        };
-        context.window_frame(self.name.as_str(), content)
+        let player = &self.player;
+        let page = self.page(player, context);
+        let details = self.shows_details.then(|| {
+            let moment = player.moment();
+            let sounding = moment
+                .channels
+                .iter()
+                .filter(|_| player.is_playing())
+                .filter_map(|(sample, _)| 1_u32.checked_shl(u32::from(sample.checked_sub(1)?)))
+                .fold(0, |all, it| all | it);
+            details::tune(player, sounding)
+        });
+        let mut keys = vec![KeyAccelerator::new(
+            AcceleratorKey::Space,
+            AcceleratorModifiers::None,
+            context.message(Message::Toggle),
+        )];
+        if player.about.songs.len() > 1 {
+            for (key, step) in [(AcceleratorKey::Left, -1), (AcceleratorKey::Right, 1)] {
+                keys.push(KeyAccelerator::new(
+                    key,
+                    AcceleratorModifiers::Control,
+                    context.message(Message::Step(step)),
+                ));
+            }
+        }
+        window::show(context, &self.name, page, details, keys)
     }
 }
 
@@ -176,7 +170,7 @@ impl Window {
                 if and_play {
                     player.play();
                 }
-                self.player = Ok(player);
+                self.player = player;
             }
             Err(message) => {
                 self.song_problem = Some(format!("Song {} can’t be played. {message}", index + 1));
@@ -221,45 +215,11 @@ impl Window {
             parts.push(KeyedView::new("pattern", grid));
             rows.push(GridLength::Star(1.0));
         }
-        let mut keys = vec![KeyAccelerator::new(
-            AcceleratorKey::Space,
-            AcceleratorModifiers::None,
-            context.message(Message::Toggle),
-        )];
-        if player.about.songs.len() > 1 {
-            for (key, step) in [(AcceleratorKey::Left, -1), (AcceleratorKey::Right, 1)] {
-                keys.push(KeyAccelerator::new(
-                    key,
-                    AcceleratorModifiers::Control,
-                    context.message(Message::Step(step)),
-                ));
-            }
-        }
-        let tune = Grid::new()
+        Grid::new()
             .rows(rows)
             .row_spacing(12.0)
             .margin(Thickness::new(MARGIN, 8.0, MARGIN, MARGIN))
-            .keyed_children(parts);
-        let mut columns = vec![KeyedView::new("tune", tune)];
-        if self.shows_details {
-            let moment = player.moment();
-            let sounding = moment
-                .channels
-                .iter()
-                .filter(|_| player.is_playing())
-                .filter_map(|(sample, _)| 1_u32.checked_shl(u32::from(sample.checked_sub(1)?)))
-                .fold(0, |all, it| all | it);
-            let panel = Border::new()
-                .grid_column(1)
-                .width(details::WIDTH)
-                .margin(Thickness::new(0.0, 8.0, 0.0, 0.0))
-                .content(details::panel(player, sounding));
-            columns.push(KeyedView::new("details", panel));
-        }
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .key_accelerators(KeyAccelerators::new(keys))
-            .keyed_children(columns)
+            .keyed_children(parts)
             .into()
     }
 
@@ -287,16 +247,7 @@ impl Window {
             .height(52.0)
             .on_click(context.message(Message::Toggle))
             .tooltip(format!("{act} (Space)"));
-        let details = Button::new()
-            .content(symbol("\u{E946}", 16.0))
-            .automation_name(if self.shows_details {
-                "Hide details"
-            } else {
-                "Show details"
-            })
-            .style(ButtonStyle::Subtle)
-            .on_click(context.message(Message::Details))
-            .tooltip("Details");
+        let details = window::details_button(self.shows_details, context.message(Message::Details));
 
         let time = player.time();
         let shown = self
@@ -458,9 +409,4 @@ impl Window {
             Canvas::invalidated(&self.redraw, draw)
         }
     }
-}
-
-/// One of Windows' own symbols.
-fn symbol(glyph: &str, size: f64) -> FontIcon {
-    FontIcon::new().glyph(glyph).font_size(size)
 }
