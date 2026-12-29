@@ -7,8 +7,6 @@ use gtk::glib;
 use play198x_app::names;
 use play198x_linux::player::Player;
 
-use crate::canvas::Shape;
-
 pub struct Details {
     pub widget: gtk::Widget,
     length: adw::ActionRow,
@@ -138,18 +136,6 @@ pub fn picture(facts: &[(&str, String)], note: Option<&str>, palette: &[[u8; 3]]
     group.add(&grid);
     content.append(&group);
     widget
-}
-
-/// What every kind of picture has.
-pub fn shape(shape: Shape, colours: usize) -> Vec<(&'static str, String)> {
-    let ((width, height), (wide, tall)) = (shape.size, shape.aspect);
-    let mut facts = vec![("Size", format!("{width} × {height}"))];
-    if wide != tall {
-        let name = if wide > tall { "Wide" } else { "Tall" };
-        facts.push(("Pixels", format!("{name} ({wide}:{tall})")));
-    }
-    facts.push(("Palette", format!("{colours} colours")));
-    facts
 }
 
 fn swatch(index: usize, [red, green, blue]: [u8; 3]) -> gtk::DrawingArea {
