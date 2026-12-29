@@ -4,7 +4,9 @@ mod archive;
 mod canvas;
 mod details;
 mod film;
+mod help;
 mod keys;
+mod media;
 mod pattern;
 mod picture;
 mod strip;
@@ -13,6 +15,8 @@ mod window;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+
+type Act = fn(&adw::Application);
 
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
@@ -27,6 +31,24 @@ fn main() -> glib::ExitCode {
             gtk::style_context_add_provider_for_display(&display, &style, priority);
         }
         app.set_accels_for_action("win.open", &["<Control>o"]);
+        let actions: [(&str, Act); 4] = [
+            ("help", |app| help::show(app, None)),
+            ("shortcuts", |app| help::show(app, Some(help::SHORTCUTS))),
+            ("about", window::about),
+            ("quit", |app| app.quit()),
+        ];
+        for (name, act) in actions {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(glib::clone!(
+                #[weak]
+                app,
+                move |_, _| act(&app)
+            ));
+            app.add_action(&action);
+        }
+        app.set_accels_for_action("app.help", &["F1"]);
+        app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
+        app.set_accels_for_action("app.quit", &["<Control>q"]);
         app.set_accels_for_action("window.close", &["<Control>w"]);
         app.set_accels_for_action("win.details", &["F9"]);
         app.set_accels_for_action("win.previous-song", &["<Control>Left"]);
@@ -36,9 +58,7 @@ fn main() -> glib::ExitCode {
         window::empty(app);
     });
     app.connect_open(|app, files, _| {
-        for file in files {
-            window::open(app, file.clone(), None);
-        }
+        window::open_all(app, files.iter().cloned(), app.active_window());
     });
     app.run()
 }
