@@ -4,8 +4,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use play198x_app::click;
 use play198x_app::open::{Opened, open};
-use play198x_linux::click;
 use play198x_linux::player::Player;
 use play198x_linux::sound::SAMPLE_RATE;
 

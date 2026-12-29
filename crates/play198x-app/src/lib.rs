@@ -5,6 +5,7 @@
 //! what a tune is playing for the display. Format and playback logic belongs in
 //! the core, where the web player gets it too.
 
+pub mod click;
 pub mod open;
 pub mod song;
 pub mod tune;

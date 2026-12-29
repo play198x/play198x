@@ -1,9 +1,9 @@
 //! The sync check is only as good as the timing of its clicks.
 #![allow(clippy::unwrap_used)]
 
+use play198x_app::click;
 use play198x_app::open::{Opened, open};
 use play198x_app::tune::Transport;
-use play198x_linux::click;
 use play198x_linux::sound::SAMPLE_RATE;
 
 #[test]

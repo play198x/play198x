@@ -1,0 +1,78 @@
+name: Windows app
+
+on:
+  pull_request:
+    paths:
+      - 'windows/app/**'
+      - 'crates/play198x-app/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/windows-app.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'windows/app/**'
+      - 'crates/play198x-app/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/windows-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            runtime: x64
+          - os: windows-11-arm
+            runtime: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows/app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bins --examples
+      - name: Install the WinUI runtime
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          # The version windows-reactor is built for.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/runtime.exe" \
+            "https://aka.ms/windowsappsdk/2.6/2.6.4/windowsappruntimeinstall-$RUNTIME.exe"
+          "$RUNNER_TEMP/runtime.exe" --quiet
+      # These machines have no speaker, so this can't check the sound.
+      - name: Open the window and picture it
+        shell: pwsh
+        run: ./try.ps1 "$env:RUNNER_TEMP/seen"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-seen-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/seen
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-app-${{ matrix.runtime }}
+          path: |
+            windows/app/target/release/play198x.exe
+            windows/app/target/release/examples/delay.exe
+          retention-days: 14

@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gio, glib};
+use play198x_app::click;
 use play198x_app::open::{Opened, open};
 use play198x_app::song::Source;
 use play198x_app::tune::{Moment, Transport};
-use play198x_linux::click;
 use play198x_linux::sound::{Reading, SAMPLE_RATE, Sound};
 
 fn main() -> glib::ExitCode {
