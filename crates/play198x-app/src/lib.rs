@@ -6,6 +6,8 @@
 //! the core, where the web player gets it too.
 
 pub mod click;
+pub mod names;
+pub mod notes;
 pub mod open;
 pub mod song;
 pub mod tune;

@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use adw::prelude::*;
 use gtk::glib;
-use play198x_linux::names;
+use play198x_app::names;
 use play198x_linux::player::Player;
 
 use crate::canvas::Shape;

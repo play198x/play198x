@@ -2,6 +2,8 @@
 
 use play198x_core::engine::note;
 
+use crate::tune::Transport;
+
 const NAMES: [&str; 12] = [
     "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-",
 ];
@@ -23,6 +25,24 @@ pub fn midi(note: u8) -> String {
         .map_or_else(String::new, |octave| {
             format!("{}{octave}", NAMES[usize::from(note % 12)])
         })
+}
+
+/// The text of a module's pattern row, one cell for each channel, and whether
+/// each is empty.
+#[must_use]
+pub fn row(transport: &Transport, pattern: usize, row: usize) -> Vec<(String, bool)> {
+    let row = transport
+        .seeker()
+        .and_then(|it| it.module().patterns.get(pattern)?.get(row));
+    row.into_iter()
+        .flatten()
+        .map(|it| {
+            (
+                cell(it.period, it.sample, it.effect, it.param),
+                (it.period, it.sample, it.effect, it.param) == (0, 0, 0, 0),
+            )
+        })
+        .collect()
 }
 
 /// Note, sample and effect, with dots for what is empty.
