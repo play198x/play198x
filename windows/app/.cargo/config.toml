@@ -1,0 +1,3 @@
+# Build Microsoft's C library in. Not every computer has it.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
