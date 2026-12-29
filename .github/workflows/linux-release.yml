@@ -21,6 +21,7 @@ jobs:
   app:
     name: Build and package (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
         # The older the system, the more systems the program runs on.
         os: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -40,9 +41,10 @@ jobs:
           [[ $GITHUB_REF == refs/heads/main ]] || { echo "::error::Publish from main"; exit 1; }
           grep -qx "version = \"$VERSION\"" linux/app/Cargo.toml || { echo "::error::linux/app/Cargo.toml doesn't say $VERSION"; exit 1; }
       - name: Install GTK and Flatpak
+        # Flatpak checks the icon with librsvg.
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends libgtk-4-dev libadwaita-1-dev flatpak
+          sudo apt-get install -qy --no-install-recommends libgtk-4-dev libadwaita-1-dev flatpak librsvg2-common
           flatpak remote-add --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
       - name: Build
