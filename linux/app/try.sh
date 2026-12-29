@@ -26,9 +26,11 @@ for _ in {1..30}; do
   sleep 0.5
 done
 pactl load-module module-null-sink sink_name=pretend
-# WirePlumber keeps the default, and may still be starting.
+# WirePlumber keeps the default. While it is starting, the server can accept the
+# request and nothing comes of it, so ask until it has.
 for _ in {1..60}; do
-  pactl set-default-sink pretend 2>/dev/null && break
+  pactl set-default-sink pretend 2>/dev/null || true
+  [ "$(pactl get-default-sink 2>/dev/null)" = pretend ] && break
   sleep 0.5
 done
 [ "$(pactl get-default-sink)" = pretend ]
