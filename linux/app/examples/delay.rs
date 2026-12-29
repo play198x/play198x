@@ -13,9 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gtk::glib;
+use play198x_app::click;
 use play198x_app::open::{Opened, open};
 use play198x_app::tune::Transport;
-use play198x_linux::click;
 use play198x_linux::sound::{SAMPLE_RATE, Sound, time};
 use pulseaudio::Client;
 use pulseaudio::protocol::stream::BufferAttr;

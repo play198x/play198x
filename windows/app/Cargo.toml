@@ -1,0 +1,33 @@
+[package]
+name = "play198x-windows"
+description = "The native Windows app, built on WinUI"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+# WinUI's bindings only build for Windows, so this stays out of the root workspace.
+[workspace]
+
+[[bin]]
+name = "play198x"
+path = "src/main.rs"
+
+[dependencies]
+play198x-app = { path = "../../crates/play198x-app" }
+play198x-core = { path = "../../crates/play198x-core", default-features = false }
+wasapi = "0.29"
+# Microsoft calls these a preview, so their minor versions can change anything.
+windows-canvas = { version = "0.101", features = ["reactor"] }
+windows-core = "0.101"
+windows-reactor = "0.101"
+
+# The root workspace's lints, copied because this crate sits outside it.
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
