@@ -1,0 +1,24 @@
+[package]
+name = "play198x-app"
+description = "What the native desktop apps share: opening files, describing tunes and tracking playback"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+# Outside the root workspace, as the apps are. Inside it, the features below
+# would be switched on for the core's own default-feature tests as well.
+[workspace]
+
+[dependencies]
+play198x-core = { path = "../play198x-core", default-features = false, features = ["ay", "gbs", "nsf", "sap", "sid", "spc", "ym"] }
+
+# The root workspace's lints, copied because this crate sits outside it.
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+unwrap_used = "deny"
+expect_used = "deny"

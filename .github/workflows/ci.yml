@@ -26,6 +26,27 @@ jobs:
       # A second Clippy and test pass with every feature on, as scripts/check does.
       all-features: true
 
+  # What the native apps share is outside the workspace too. This runs on Linux
+  # so that it stays usable there; the Mac app's workflow builds it on a Mac.
+  app:
+    name: Shared app code
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust from the repository pin
+        run: rustup show
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/play198x-app -> target
+
+      - name: Check, lint and test
+        run: scripts/check test-app
+
   # `play198x-web` is excluded from the workspace (see the root Cargo.toml), so
   # none of the jobs above ever build, test, or lint it. Without this job the
   # shell has no CI at all.

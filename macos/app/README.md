@@ -70,8 +70,9 @@ anything it describes.
 
 ## How it fits together
 
-`bridge/` is the C interface between Swift and Rust. It also keeps the last second
-or so of what was played, so the display can match a Bluetooth speaker that is
-running behind. The
+[`crates/play198x-app`](../../crates/play198x-app) opens files, describes them and
+tracks what a tune is playing, for this app and the ones to come. It keeps the last
+second or so of what was played, so the display can match a Bluetooth speaker that
+is running behind. `bridge/` is the C interface between that and Swift. The
 [decision record](../../decisions/native-apps-per-platform.md) explains the
 approach.

@@ -12,15 +12,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use play198x_app::open::{Archive, Opened, open};
+use play198x_app::song::{self, About, Song, Source};
+use play198x_app::tune::{CHANNELS, Status, Transport};
 use play198x_core::anim::{Animation, DEFAULT_JIFFIES};
 use play198x_core::decode::Image;
 use play198x_core::engine::note;
 use play198x_core::motion::{Motion, MotionKind};
 use play198x_core::probe::Format;
-
-use crate::open::{Archive, Opened, open};
-use crate::song::{self, About, Song, Source};
-use crate::tune::{CHANNELS, Status, Transport};
 
 pub struct Tune {
     about: About,

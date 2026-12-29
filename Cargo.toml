@@ -11,7 +11,9 @@ members = ["crates/play198x-core"]
 # `crates/play198x-web` is a standalone wasm-bindgen shell. It is excluded so its
 # wasm toolchain and its `unsafe_code` allowance (see that crate's manifest) stay
 # out of the library, which forbids unsafe outright.
-exclude = ["crates/play198x-web"]
+# `crates/play198x-app` is what the native apps share, and has its own reason to
+# stay out: see its manifest.
+exclude = ["crates/play198x-app", "crates/play198x-web"]
 
 [workspace.package]
 edition = "2024"

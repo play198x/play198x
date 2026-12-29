@@ -1,6 +1,6 @@
 [package]
 name = "play198x-mac"
-description = "C interface over play198x-core for the native Mac app"
+description = "C interface over play198x-app for the native Mac app"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-or-later"
@@ -12,7 +12,8 @@ publish = false
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-play198x-core = { path = "../../../crates/play198x-core", default-features = false, features = ["ay", "gbs", "nsf", "sap", "sid", "spc", "ym"] }
+play198x-app = { path = "../../../crates/play198x-app" }
+play198x-core = { path = "../../../crates/play198x-core", default-features = false }
 
 # The root workspace's lints, copied because this crate sits outside it.
 # `src/ffi.rs` alone may use unsafe code: a C interface cannot do without it.
