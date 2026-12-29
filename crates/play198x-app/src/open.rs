@@ -73,6 +73,22 @@ pub struct Archive {
     entries: Vec<Entry>,
 }
 
+/// The files in one folder of an archive.
+pub struct Folder {
+    /// Empty at the top level. An archive inside another is a folder too.
+    pub path: String,
+    pub items: Vec<Item>,
+}
+
+/// A file that is not itself an archive. Its names come from the archive
+/// exactly as written, so they are for showing and never for saving to.
+pub struct Item {
+    /// The file's place in each archive on the way down to it.
+    pub id: Vec<usize>,
+    pub name: String,
+    pub kind: Kind,
+}
+
 /// What a file is, without decoding it.
 pub struct Kind {
     /// `None` when Play198x doesn't recognise it.
@@ -89,6 +105,65 @@ impl Archive {
     pub fn open(&self, index: usize, sample_rate: u32) -> Result<Opened, String> {
         let (bytes, path) = self.read(index)?;
         open(bytes, path, sample_rate)
+    }
+
+    /// Everything inside, including archives within this one. It reads every
+    /// file, so it can take a while.
+    pub fn contents(&self) -> Vec<Folder> {
+        self.folders(&[], "")
+    }
+
+    /// Open the file with this [`Item::id`].
+    pub fn open_item(&self, id: &[usize], sample_rate: u32) -> Result<Opened, String> {
+        let missing = || "There is no such file in here.".to_owned();
+        let (last, outer) = id.split_last().ok_or_else(missing)?;
+        let mut inner;
+        let mut archive = self;
+        for index in outer {
+            let Opened::Archive(next) = archive.open(*index, sample_rate)? else {
+                return Err(missing());
+            };
+            inner = next;
+            archive = &inner;
+        }
+        archive.open(*last, sample_rate)
+    }
+
+    fn folders(&self, id: &[usize], path: &str) -> Vec<Folder> {
+        let mut folders: Vec<Folder> = Vec::new();
+        let mut inner = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate() {
+            let (folder, name) = entry.path.rsplit_once('/').unwrap_or(("", &entry.path));
+            let folder = join(path, folder);
+            let id = [id, &[index]].concat();
+            let kind = self.kind(index);
+            // A damaged archive can nest for ever.
+            if kind.is_archive
+                && id.len() < MAX_DEPTH
+                && let Ok((bytes, path)) = self.read(index)
+                && let Ok(Unwrapped::Archive(archive)) = unwrap(bytes, path)
+            {
+                inner.extend(archive.folders(&id, &join(&folder, name)));
+                continue;
+            }
+            let item = Item {
+                id,
+                name: name.to_owned(),
+                kind: Kind {
+                    opens: kind.opens && !kind.is_archive,
+                    ..kind
+                },
+            };
+            match folders.iter_mut().find(|it| it.path == folder) {
+                Some(folder) => folder.items.push(item),
+                None => folders.push(Folder {
+                    path: folder,
+                    items: vec![item],
+                }),
+            }
+        }
+        folders.extend(inner);
+        folders
     }
 
     pub fn kind(&self, index: usize) -> Kind {
@@ -120,6 +195,14 @@ impl Archive {
         };
         let bytes = self.container.read(&entry.path).map_err(message)?;
         Ok((bytes, &entry.path))
+    }
+}
+
+fn join(folder: &str, name: &str) -> String {
+    match (folder, name) {
+        ("", name) => name.to_owned(),
+        (folder, "") => folder.to_owned(),
+        (folder, name) => format!("{folder}/{name}"),
     }
 }
 
@@ -200,4 +283,93 @@ pub fn message(error: Error) -> String {
     chars.next().map_or_else(String::new, |first| {
         format!("{}{}.", first.to_uppercase(), chars.as_str())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A ZIP with its files stored uncompressed.
+    fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let (mut out, mut directory) = (Vec::new(), Vec::new());
+        for (name, bytes) in files {
+            let crc = !bytes.iter().fold(!0_u32, |crc, byte| {
+                (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+                    crc >> 1 ^ (0xEDB8_8320 * (crc & 1))
+                })
+            });
+            let length = (bytes.len() as u32).to_le_bytes();
+            let mut common = vec![20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0];
+            common.extend(crc.to_le_bytes());
+            common.extend(length);
+            common.extend(length);
+            common.extend((name.len() as u16).to_le_bytes());
+            common.extend([0, 0]);
+            directory.extend(b"PK\x01\x02\x14\x00");
+            directory.extend(&common);
+            directory.extend([0; 10]);
+            directory.extend((out.len() as u32).to_le_bytes());
+            directory.extend(name.as_bytes());
+            out.extend(b"PK\x03\x04");
+            out.extend(&common);
+            out.extend(name.as_bytes());
+            out.extend(*bytes);
+        }
+        let start = (out.len() as u32).to_le_bytes();
+        let count = (files.len() as u16).to_le_bytes();
+        out.extend(&directory);
+        out.extend(b"PK\x05\x06\0\0\0\0");
+        out.extend(count);
+        out.extend(count);
+        out.extend((directory.len() as u32).to_le_bytes());
+        out.extend(start);
+        out.extend([0, 0]);
+        out
+    }
+
+    fn archive(bytes: Vec<u8>) -> Archive {
+        match open(bytes, "test.zip", 48_000) {
+            Ok(Opened::Archive(archive)) => archive,
+            Ok(_) => panic!("this isn't an archive"),
+            Err(message) => panic!("{message}"),
+        }
+    }
+
+    #[test]
+    fn lists_folders_and_the_archives_within() {
+        let screen = [0; 6_912];
+        let inner = zip(&[("Songs/note", b"hello"), ("b.scr", &screen)]);
+        let archive = archive(zip(&[
+            ("read.me", b"hello"),
+            ("Art/a.scr", &screen),
+            ("disks/one.zip", &inner),
+            ("last.scr", &screen),
+        ]));
+        let folders = archive.contents();
+        let paths: Vec<_> = folders.iter().map(|it| it.path.as_str()).collect();
+        assert_eq!(paths, ["", "Art", "disks/one.zip/Songs", "disks/one.zip"]);
+        let names: Vec<_> = folders[0].items.iter().map(|it| it.name.as_str()).collect();
+        assert_eq!(names, ["read.me", "last.scr"]);
+        assert!(!folders[0].items[0].kind.opens && folders[0].items[0].kind.name.is_none());
+
+        let deep = &folders[3].items[0];
+        assert_eq!((deep.id.as_slice(), deep.kind.opens), (&[2, 1][..], true));
+        let opened = archive.open_item(&deep.id, 48_000);
+        assert!(matches!(opened, Ok(Opened::Picture { .. })));
+        for missing in [&[][..], &[9], &[1, 0], &[2, 9]] {
+            assert!(archive.open_item(missing, 48_000).is_err(), "{missing:?}");
+        }
+    }
+
+    #[test]
+    fn stops_looking_inside_endless_archives() {
+        let mut nested = zip(&[("a", b"hello"), ("b", b"hello")]);
+        for _ in 0..8 {
+            nested = zip(&[("a", b"hello"), ("in.zip", &nested)]);
+        }
+        let folders = archive(nested).contents();
+        let last = folders.last().and_then(|it| it.items.last());
+        let last = last.map(|it| (it.id.len(), it.kind.name, it.kind.opens));
+        assert_eq!(last, Some((MAX_DEPTH, Some(c"ZIP archive"), false)));
+    }
 }

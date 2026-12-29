@@ -151,7 +151,7 @@ pub fn page(
     page.lay_out(&heading, &player);
     page.connect(window);
     page.show_song();
-    watch(&page, window);
+    watch(&page);
     page.content.clone().upcast()
 }
 
@@ -210,17 +210,35 @@ impl Page {
             .vexpand(!is_module)
             .build();
         let channels = u32::from(player.about.channels);
+        // Two chips' channels wrap as two halves, and others wherever they fit.
+        let halves: Vec<_> = (0..if channels == 8 { 2 } else { 0 })
+            .map(|_| gtk::Box::builder().spacing(GAP).homogeneous(true).build())
+            .collect();
         let wrapping = (!is_module && channels > 4).then(|| {
             gtk::FlowBox::builder()
                 .column_spacing(GAP as u32)
                 .row_spacing(GAP as u32)
                 .homogeneous(true)
-                .min_children_per_line(4)
-                .max_children_per_line(channels)
+                .min_children_per_line(if halves.is_empty() { 4 } else { 1 })
+                .max_children_per_line(if halves.is_empty() { channels } else { 2 })
                 .selection_mode(gtk::SelectionMode::None)
                 .vexpand(true)
                 .build()
         });
+        // The strip takes the focus, not the space around it.
+        let wrap = |wrapping: &gtk::FlowBox, child: &gtk::Widget| {
+            wrapping.append(
+                &gtk::FlowBoxChild::builder()
+                    .focusable(false)
+                    .child(child)
+                    .build(),
+            );
+        };
+        if let Some(wrapping) = &wrapping {
+            halves
+                .iter()
+                .for_each(|half| wrap(wrapping, half.upcast_ref()));
+        }
         for channel in 0..usize::from(player.about.channels) {
             let page = Rc::downgrade(self);
             let strip = Strip::new(&self.player, channel, move || {
@@ -228,15 +246,10 @@ impl Page {
                     page.show();
                 }
             });
-            if let Some(wrapping) = &wrapping {
-                // The strip takes the focus, not the space around it.
-                let child = gtk::FlowBoxChild::builder()
-                    .focusable(false)
-                    .child(&strip.widget)
-                    .build();
-                wrapping.append(&child);
-            } else {
-                single.append(&strip.widget);
+            match (halves.get(channel / 4), &wrapping) {
+                (Some(half), _) => half.append(&strip.widget),
+                (None, Some(wrapping)) => wrap(wrapping, strip.widget.upcast_ref()),
+                (None, None) => single.append(&strip.widget),
             }
             self.strips.borrow_mut().push(strip);
         }
@@ -453,15 +466,14 @@ impl Page {
     }
 }
 
-/// Look after the sound until the window closes.
-fn watch(page: &Rc<Page>, window: &adw::ApplicationWindow) {
-    // The window owns the page, and gives it up when it closes.
+/// Look after the sound until the tune is put away.
+fn watch(page: &Rc<Page>) {
+    // What is on screen owns the page, and gives it up when it goes.
     let kept = RefCell::new(Some(page.clone()));
-    window.connect_close_request(move |_| {
+    page.content.connect_unrealize(move |_| {
         if let Some(page) = kept.take() {
             glib::spawn_future_local(async move { page.player().pause().await });
         }
-        glib::Propagation::Proceed
     });
     let page: Weak<Page> = Rc::downgrade(page);
     glib::spawn_future_local(async move {

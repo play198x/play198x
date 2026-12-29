@@ -1,7 +1,7 @@
 # Play198x for Linux
 
 A native app in GTK 4 and libadwaita. It isn't released yet. It opens every
-tune, picture and animation that `play198x-core` does; archives come next.
+tune, picture, animation and archive that `play198x-core` does.
 
 `src/lib.rs` holds what works without a window: the sound, and a player for one
 song. The rest of `src/` is the window. Opening files and driving the players is
