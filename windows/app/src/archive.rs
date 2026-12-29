@@ -252,8 +252,7 @@ fn file(item: &Item, is_selected: bool) -> Button {
         .padding(Thickness::new(10.0, 2.0, 10.0, 3.0))
         .content(content);
     if is_selected {
-        let fill = Color::argb(40, 128, 128, 128);
-        row.background(fill)
+        row.background(window::SELECTED)
     } else {
         row
     }

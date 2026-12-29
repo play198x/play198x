@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
-$app = Start-Process "$PSScriptRoot/target/release/play198x.exe" -PassThru
+$app = Start-Process "$PSScriptRoot/target/release/play198x.exe" -ArgumentList "--sync-check" -PassThru
 $deadline = (Get-Date).AddSeconds(30)
 while (-not $app.HasExited -and $app.MainWindowTitle -ne 'Sync check') {
     if ((Get-Date) -gt $deadline) { break }
