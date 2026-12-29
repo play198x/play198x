@@ -5,8 +5,9 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use play198x_app::notes;
 use play198x_app::song::{self, About, Song, Source};
-use play198x_app::tune::{Moment, Status, Transport};
+use play198x_app::tune::{Moment, Status, Transport, solo};
 use play198x_core::probe::Format;
 use pulseaudio::ClientError;
 
@@ -270,33 +271,14 @@ impl Player {
 
     /// Play one channel alone, or all of them if it already is alone.
     pub fn toggle_solo(&self, channel: usize) {
-        let all = (1 << self.about.channels) - 1;
-        let others = all & !(1 << channel);
-        self.mute(if self.muted.get() == others {
-            0
-        } else {
-            others
-        });
+        self.mute(solo(self.muted.get(), channel, self.about.channels));
     }
 
     /// The text of a module's pattern, one cell for each channel, and whether
     /// each is empty.
     #[must_use]
     pub fn row(&self, pattern: usize, row: usize) -> Vec<(String, bool)> {
-        let transport = self.transport.borrow();
-        let row = transport
-            .seeker()
-            .and_then(|it| it.module().patterns.get(pattern)?.get(row));
-        row.into_iter()
-            .flatten()
-            .map(|cell| {
-                let text = crate::notes::cell(cell.period, cell.sample, cell.effect, cell.param);
-                (
-                    text,
-                    (cell.period, cell.sample, cell.effect, cell.param) == (0, 0, 0, 0),
-                )
-            })
-            .collect()
+        notes::row(&self.transport.borrow(), pattern, row)
     }
 }
 

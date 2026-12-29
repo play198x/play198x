@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
+use play198x_app::names::clock;
 use play198x_core::probe::Format;
-use play198x_linux::names::clock;
 use play198x_linux::player::Player;
 
 use crate::details::Details;

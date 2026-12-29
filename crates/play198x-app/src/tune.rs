@@ -416,9 +416,30 @@ impl Transport {
     }
 }
 
+/// The channels to mute so that one plays alone, or none if it already does.
+#[must_use]
+pub fn solo(muted: u32, channel: usize, channels: u8) -> u32 {
+    let all = (1 << channels) - 1;
+    let others = all & !(1 << channel);
+    if muted == others { 0 } else { others }
+}
+
+/// `width` samples of a wave, from where it rises through zero. That holds it
+/// still. `samples` needs some to spare.
+#[must_use]
+pub fn steady(samples: &[i8], width: usize) -> &[i8] {
+    let last = samples.len().saturating_sub(width);
+    let start = samples
+        .windows(2)
+        .take(last)
+        .position(|pair| pair[0] < 0 && pair[1] >= 0)
+        .unwrap_or(last);
+    &samples[start..(start + width).min(samples.len())]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Moment, Transport};
+    use super::{Moment, Transport, solo, steady};
     use crate::song::{self, Source};
     use play198x_core::probe::Format;
     use std::time::Duration;
@@ -766,5 +787,27 @@ mod tests {
                  which Play198x can't play yet."
             )
         );
+    }
+
+    #[test]
+    fn a_wave_starts_where_it_rises() {
+        let mut samples = [5_i8; 40];
+        samples[10] = -5;
+        assert_eq!(steady(&samples, 20)[..2], [-5, 5]);
+        samples = [1; 40];
+        samples[39] = 9;
+        let newest = steady(&samples, 20);
+        assert_eq!(
+            (newest.len(), newest[19]),
+            (20, 9),
+            "without one, the newest"
+        );
+    }
+
+    #[test]
+    fn playing_one_channel_alone_twice_plays_them_all() {
+        assert_eq!(solo(0, 1, 4), 0b1101);
+        assert_eq!(solo(0b1101, 1, 4), 0);
+        assert_eq!(solo(0b1101, 0, 4), 0b1110);
     }
 }

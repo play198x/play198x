@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use play198x_app::tune::Moment;
+use play198x_app::tune::{Moment, steady};
+use play198x_app::{names, notes};
 use play198x_linux::player::Player;
-use play198x_linux::{names, notes};
 
 /// What a menu choice does to a channel.
 type Act = fn(&Player, usize);
@@ -70,9 +70,9 @@ impl Strip {
             let colour = area.color();
             cairo.set_source_color(&colour);
             cairo.set_line_width(1.0);
-            let start = start(&samples);
+            let samples = steady(&samples, WAVE);
             let (width, height) = (f64::from(width), f64::from(height));
-            for (index, sample) in samples[start..start + WAVE].iter().enumerate() {
+            for (index, sample) in samples.iter().enumerate() {
                 cairo.line_to(
                     width * index as f64 / (WAVE - 1) as f64,
                     height / 2.0 * (1.0 - f64::from(*sample) / 128.0),
@@ -162,15 +162,6 @@ impl Strip {
     }
 }
 
-/// Where the wave rises through zero, which holds it still.
-fn start(samples: &[i8]) -> usize {
-    let last = samples.len().saturating_sub(WAVE);
-    let mut pairs = samples.windows(2).take(last);
-    pairs
-        .position(|pair| pair[0] < 0 && pair[1] >= 0)
-        .unwrap_or(last)
-}
-
 fn add_menu(
     widget: &gtk::ToggleButton,
     player: &Rc<RefCell<Rc<Player>>>,
@@ -230,17 +221,4 @@ fn add_menu(
         popover.popup();
     });
     widget.add_controller(click);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_wave_starts_where_it_rises() {
-        let mut samples = [5_i8; WAVE * 2];
-        samples[10] = -5;
-        assert_eq!(start(&samples), 10);
-        assert_eq!(start(&[0; WAVE * 2]), WAVE, "silence shows the newest");
-    }
 }
