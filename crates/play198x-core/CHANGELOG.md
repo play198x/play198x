@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1](https://github.com/play198x/play198x/compare/play198x-core-v0.6.0...play198x-core-v0.6.1) - 2026-12-29
+
+### Added
+
+- play SNES music
+
 ## [0.6.0](https://github.com/play198x/play198x/compare/play198x-core-v0.5.3...play198x-core-v0.6.0) - 2026-12-28
 
 ### Added
