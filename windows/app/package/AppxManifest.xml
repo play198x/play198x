@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- `package.ps1` fills in the words in capitals. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+  <Identity Name="IDENTITY" Publisher="PUBLISHER" Version="VERSION.0" ProcessorArchitecture="PROCESSOR" />
+  <Properties>
+    <DisplayName>Play198x</DisplayName>
+    <PublisherDisplayName>AUTHOR</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <!-- Windows 11. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+    <!-- Microsoft's window library, which Windows fetches itself. It must be no
+         older than the one that windows-reactor is built for. -->
+    <PackageDependency
+      Name="Microsoft.WindowsAppRuntime.2"
+      MinVersion="2.6.4.0"
+      Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-gb" />
+  </Resources>
+  <Applications>
+    <Application Id="Play198x" Executable="play198x.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Play198x"
+        Description="Plays and shows music, pictures and animations from 1980s and 1990s computers"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Tile.png"
+        Square44x44Logo="Assets\AppList.png" />
+      <!-- Windows runs .scr files as screen savers, and opens ZIPs itself, so
+           neither is here. The app still opens both. -->
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="mod">
+            <uap:DisplayName>Amiga module</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mod</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="sid">
+            <uap:DisplayName>Commodore 64 tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.sid</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="ay">
+            <uap:DisplayName>ZX Spectrum tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.ay</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="ym">
+            <uap:DisplayName>Atari ST tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.ym</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="nsf">
+            <uap:DisplayName>NES tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.nsf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="gbs">
+            <uap:DisplayName>Game Boy tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.gbs</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="sap">
+            <uap:DisplayName>Atari 8-bit tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.sap</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="spc">
+            <uap:DisplayName>SNES tune</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.spc</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="anim">
+            <uap:DisplayName>Amiga animation</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.anim</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="ilbm">
+            <uap:DisplayName>Amiga picture</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.iff</uap:FileType>
+              <uap:FileType>.ilbm</uap:FileType>
+              <uap:FileType>.lbm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="degas">
+            <uap:DisplayName>Atari ST DEGAS picture</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.pi1</uap:FileType>
+              <uap:FileType>.pi2</uap:FileType>
+              <uap:FileType>.pi3</uap:FileType>
+              <uap:FileType>.pc1</uap:FileType>
+              <uap:FileType>.pc2</uap:FileType>
+              <uap:FileType>.pc3</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="neochrome">
+            <uap:DisplayName>Atari ST NEOchrome picture</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.neo</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="koala">
+            <uap:DisplayName>Commodore 64 picture</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.koa</uap:FileType>
+              <uap:FileType>.kla</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="adf">
+            <uap:DisplayName>Amiga disk</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.adf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="lha">
+            <uap:DisplayName>LHA archive</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.lha</uap:FileType>
+              <uap:FileType>.lzh</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- What any ordinary Windows program has. It asks for no network. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

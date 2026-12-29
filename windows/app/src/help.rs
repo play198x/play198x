@@ -5,6 +5,7 @@
 //! is a paragraph.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use windows_reactor::*;
 
@@ -14,6 +15,7 @@ const TEXT: &str = include_str!("help.txt");
 pub const FIRST: &str = "Open Files";
 pub const SHORTCUTS: &str = "Keyboard Shortcuts";
 pub const ABOUT: &str = "About Play198x";
+const LICENCES: &str = "Licences";
 
 const TITLE: &str = "Play198x Help";
 const LIST: f64 = 270.0;
@@ -39,6 +41,8 @@ fn topics() -> impl Iterator<Item = (&'static str, &'static str)> {
 
 pub struct Help {
     topic: &'static str,
+    /// The licences of what is inside the app, if it is packaged.
+    licences: Option<Rc<str>>,
 }
 
 pub enum Message {
@@ -54,7 +58,13 @@ impl Component for Help {
 
     fn create(topic: &Self::Input, context: &ComponentContext<Self>) -> Self {
         OPEN.set(Some(context.completion()));
-        Self { topic }
+        let licences = std::env::current_exe()
+            .and_then(|it| std::fs::read_to_string(it.with_file_name("licences.txt")))
+            .ok();
+        Self {
+            topic,
+            licences: licences.map(Into::into),
+        }
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
@@ -73,7 +83,9 @@ impl Component for Help {
 
     fn view(&self, _: &Self::Input, context: &mut ViewContext<Self>) -> View {
         context.window_visuals(window::visuals().client_size(880.0, 640.0));
-        let links = topics().map(|(title, _)| {
+        let titles = topics().map(|(title, _)| title);
+        let titles = titles.chain(self.licences.as_ref().map(|_| LICENCES));
+        let links = titles.map(|title| {
             let is_shown = title == self.topic;
             let state = if is_shown { ", selected" } else { "" };
             let mut link = Button::new()
@@ -94,7 +106,11 @@ impl Component for Help {
             .find(|(title, _)| *title == self.topic)
             .map_or("", |(_, text)| text);
         // A new scroller for each page, so that every page starts at its top.
-        let page = ScrollView::new().content(body(self.topic, text));
+        let page = match &self.licences {
+            Some(licences) if self.topic == LICENCES => long_text(licences),
+            _ => body(self.topic, text),
+        };
+        let page = ScrollView::new().content(page);
         let page = Grid::new()
             .grid_column(1)
             .keyed_children([KeyedView::new(self.topic, page)]);
@@ -113,14 +129,8 @@ impl Component for Help {
     }
 }
 
-fn body(title: &str, text: &'static str) -> StackPanel {
-    let mut parts = vec![
-        paragraph(title)
-            .font_size(24.0)
-            .font_weight(FontWeight::SEMI_BOLD)
-            .automation_heading_level(AutomationHeadingLevel::Level1)
-            .into(),
-    ];
+fn body(topic: &str, text: &'static str) -> StackPanel {
+    let mut parts = vec![title(topic).into()];
     parts.extend(text.lines().map(line));
     let parts = parts
         .into_iter()
@@ -129,6 +139,21 @@ fn body(title: &str, text: &'static str) -> StackPanel {
     StackPanel::new()
         .spacing(10.0)
         .max_width(560.0)
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .margin(Thickness::new(MARGIN, 0.0, MARGIN * 2.0, MARGIN * 2.0))
+        .keyed_children(parts)
+}
+
+/// The licences. Three line breaks part one from the next.
+fn long_text(text: &str) -> StackPanel {
+    let parts = text.split("\n\n\n").map(paragraph);
+    let parts = std::iter::once(title(LICENCES))
+        .chain(parts)
+        .enumerate()
+        .map(|(index, part)| KeyedView::new(index.to_string(), part));
+    StackPanel::new()
+        .spacing(28.0)
+        .max_width(600.0)
         .horizontal_alignment(HorizontalAlignment::Left)
         .margin(Thickness::new(MARGIN, 0.0, MARGIN * 2.0, MARGIN * 2.0))
         .keyed_children(parts)
@@ -164,6 +189,13 @@ fn line(line: &'static str) -> View {
         return link.map_or_else(|_| paragraph(line).into(), Into::into);
     }
     paragraph(&line.replace("{version}", env!("CARGO_PKG_VERSION"))).into()
+}
+
+fn title(text: &str) -> TextBlock {
+    paragraph(text)
+        .font_size(24.0)
+        .font_weight(FontWeight::SEMI_BOLD)
+        .automation_heading_level(AutomationHeadingLevel::Level1)
 }
 
 fn paragraph(text: &str) -> TextBlock {

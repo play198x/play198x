@@ -17,8 +17,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OURS = "GPL-2.0-or-later"
 # Which licence we take a crate under, and the files that hold its text.
 CHECKED = {
-    "MIT": ("MIT", ["LICENSE-MIT", "LICENSE", "LICENCE", "LICENSE.md"]),
-    "MIT OR Apache-2.0": ("MIT", ["LICENSE-MIT"]),
+    "MIT": ("MIT", ["LICENSE-MIT", "LICENSE", "LICENCE", "LICENSE.md", "LICENSE.txt"]),
+    "MIT OR Apache-2.0": ("MIT", ["LICENSE-MIT", "license-mit"]),
+    "Apache-2.0/MIT": ("MIT", ["LICENSE-MIT"]),
     "Apache-2.0 OR MIT": ("MIT", ["LICENSE-MIT"]),
     "Unlicense OR MIT": ("MIT", ["LICENSE-MIT"]),
     "CC0-1.0 OR MIT-0 OR Apache-2.0": ("MIT-0", ["LICENSE-MIT0"]),
