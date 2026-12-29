@@ -1,0 +1,6 @@
+.strip { padding: 6px 8px; font-weight: normal; }
+.strip:checked { opacity: 0.45; }
+.strip .monospace, .samples .monospace { font-size: 0.85em; }
+flowboxchild { padding: 0; }
+.samples row { padding: 2px 10px; }
+.samples row.sounding { background: alpha(@accent_bg_color, 0.3); }
