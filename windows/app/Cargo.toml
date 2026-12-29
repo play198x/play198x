@@ -21,6 +21,7 @@ wasapi = "0.29"
 windows-canvas = { version = "0.101", features = ["reactor"] }
 windows-core = "0.101"
 windows-reactor = "0.101"
+windows-text = "0.101"
 
 # The root workspace's lints, copied because this crate sits outside it.
 [lints.rust]

@@ -1,7 +1,7 @@
 # Play198x for Windows
 
-The start of the native Windows app, built on WinUI. So far it plays one tune and
-draws its channels, to prove the window and the sound before building on them. The
+The native Windows app, built on WinUI. So far it plays every kind of tune, one
+file at a time. Pictures, animations and archives are still to come. The
 [plan](https://github.com/play198x/docs/blob/main/plans/2026-12-29-windows-app.md)
 says what comes next.
 
