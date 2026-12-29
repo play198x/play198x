@@ -7,25 +7,11 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use gtk::{gdk, glib};
-use play198x_core::anim::{Animation, DEFAULT_JIFFIES};
+use play198x_app::look::{self, LONGEST, SPEEDS, Shape};
+use play198x_core::anim::Animation;
 
-use crate::canvas::{Canvas, Shape};
-use crate::picture::LONGEST;
+use crate::canvas::Canvas;
 use crate::{details, keys};
-
-/// Frames a second, for each whole number of sixtieths worth offering.
-const SPEEDS: [(u32, u32); 10] = [
-    (60, 1),
-    (30, 2),
-    (20, 3),
-    (15, 4),
-    (12, 5),
-    (10, 6),
-    (6, 10),
-    (5, 12),
-    (2, 30),
-    (1, 60),
-];
 
 struct Film {
     animation: RefCell<Animation>,
@@ -47,20 +33,7 @@ pub fn page(name: &str, mut animation: Animation) -> (gtk::Widget, gtk::Widget) 
         size: (info.width, info.height),
         aspect: info.pixel_aspect,
     };
-    let rate = match animation.rate() {
-        Some(rate) => Some(rate.get().into()),
-        None if info.speed_set => None,
-        None => Some(60 / DEFAULT_JIFFIES),
-    };
-    let speed = match (info.speed_set, rate) {
-        (false, _) => "Not set by the file".to_owned(),
-        (true, Some(rate)) => format!("{rate} frames a second"),
-        (true, None) => "Set for each frame".to_owned(),
-    };
-    let mut facts = vec![("Format", "Amiga animation".to_owned())];
-    facts.extend(details::shape(shape, animation.palette().len()));
-    facts.push(("Frames", info.frames.to_string()));
-    facts.push(("Speed", speed));
+    let facts = look::animation(&animation, shape);
     let details = details::picture(&facts, None, animation.palette());
 
     let button = |icon, tip| {
@@ -96,14 +69,14 @@ pub fn page(name: &str, mut animation: Animation) -> (gtk::Widget, gtk::Widget) 
     film.place
         .set_width_chars(format!("{0} of {0}", info.frames).len() as i32);
     film.place.set_xalign(1.0);
-    let content = film.lay_out(info.speed_set, rate);
+    let content = film.lay_out(info.speed_set);
     film.connect(&content);
     film.show();
     (content.upcast(), details)
 }
 
 impl Film {
-    fn lay_out(self: &Rc<Self>, speed_set: bool, rate: Option<u32>) -> gtk::Box {
+    fn lay_out(self: &Rc<Self>, speed_set: bool) -> gtk::Box {
         let position = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         position.append(&self.slider);
         position.append(&self.place);
@@ -119,15 +92,7 @@ impl Film {
             move |repeat| film.animation.borrow_mut().set_looping(repeat.is_active())
         ));
 
-        let own = if speed_set {
-            "File’s Speed"
-        } else {
-            "Not Set"
-        };
-        let own = rate.map_or_else(|| own.to_owned(), |rate| format!("{own} ({rate} fps)"));
-        let names: Vec<_> = std::iter::once(own)
-            .chain(SPEEDS.iter().map(|(rate, _)| format!("{rate} fps")))
-            .collect();
+        let names = look::speeds(&self.animation.borrow());
         let speeds =
             gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
         speeds.set_tooltip_text(Some(if speed_set {

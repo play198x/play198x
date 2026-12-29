@@ -2,18 +2,16 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use adw::prelude::*;
 use gtk::glib;
+use play198x_app::look::{self, LONGEST, Shape};
 use play198x_core::decode::Image;
 use play198x_core::motion::{Motion, MotionKind};
 
-use crate::canvas::{Canvas, Shape};
+use crate::canvas::Canvas;
 use crate::{details, keys};
-
-/// After a sleep, carry on rather than jump.
-pub const LONGEST: Duration = Duration::from_millis(250);
 
 pub struct Picture<'a> {
     pub image: &'a Image,
@@ -37,16 +35,8 @@ pub fn page(name: &str, picture: Picture) -> (gtk::Widget, gtk::Widget) {
     };
     let canvas = Canvas::new(name);
     canvas.show(&image.rgba, shape);
-    let ranges = motion.as_ref().map_or(0, Motion::ranges);
-    let mut facts = vec![("Format", format.to_owned())];
-    facts.extend(details::shape(shape, image.palette.len()));
-    match ranges {
-        0 => {}
-        1 => facts.push(("Cycling", "1 range".to_owned())),
-        _ => facts.push(("Cycling", format!("{ranges} ranges"))),
-    }
-    let note =
-        is_guess.then_some("This kind of file doesn’t say what it is. Play198x went by its size.");
+    let facts = look::picture(format, shape, image.palette.len(), motion.as_ref());
+    let note = is_guess.then_some(look::GUESS);
     let palette: Vec<_> = image.palette.iter().map(|&(r, g, b)| [r, g, b]).collect();
     let details = details::picture(&facts, note, &palette);
 

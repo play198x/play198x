@@ -4,14 +4,7 @@ use std::cell::RefCell;
 
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
-use play198x_linux::fit::fit;
-
-/// A picture's size, and the shape of one of its pixels.
-#[derive(Clone, Copy)]
-pub struct Shape {
-    pub size: (u32, u32),
-    pub aspect: (u32, u32),
-}
+use play198x_app::look::{Shape, fit};
 
 mod imp {
     use super::*;
