@@ -68,7 +68,7 @@ impl Sound {
         thread::spawn(move || {
             if let Err(error) = run(source, &transport, &inbox, &theirs) {
                 *lock(&theirs.reading) = None;
-                *lock(&theirs.problem) = Some(error.to_string());
+                *lock(&theirs.problem) = Some(explain(&error));
             }
         });
         Self { orders, shared }
@@ -207,6 +207,26 @@ fn run(
             fill()?;
             look(playing)?;
         }
+    }
+}
+
+/// Nothing to play through: Windows' `ERROR_NOT_FOUND`.
+const NO_SPEAKER: i32 = 0x8007_0490_u32.cast_signed();
+/// The speaker went away while playing: `AUDCLNT_E_DEVICE_INVALIDATED`.
+const SPEAKER_LEFT: i32 = 0x8889_0004_u32.cast_signed();
+
+fn explain(error: &WasapiError) -> String {
+    match error {
+        WasapiError::Windows(error) if error.code().0 == NO_SPEAKER => {
+            "Windows can’t find a speaker or headphones.".to_owned()
+        }
+        WasapiError::Windows(error) if error.code().0 == SPEAKER_LEFT => {
+            "The speaker or headphones went away. Press Play to try again.".to_owned()
+        }
+        WasapiError::EventTimeout => {
+            "Windows stopped asking for sound. Press Play to try again.".to_owned()
+        }
+        error => format!("The sound couldn’t play. {error}"),
     }
 }
 

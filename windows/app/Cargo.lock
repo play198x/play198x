@@ -378,6 +378,7 @@ dependencies = [
  "windows-canvas",
  "windows-core",
  "windows-reactor",
+ "windows-text",
 ]
 
 [[package]]

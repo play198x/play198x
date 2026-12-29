@@ -18,7 +18,7 @@ while (-not $app.HasExited -and $app.MainWindowTitle -ne 'Sync check') {
 }
 
 # With a speaker the button becomes Pause and the time moves. Without one, the
-# window says the sound couldn't play. Either way it has to answer.
+# window says it can't find one. Either way it has to answer.
 $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
 $all = [System.Windows.Automation.Condition]::TrueCondition
 function Read-Window { $window.FindAll('Descendants', $all) | ForEach-Object { $_.Current.Name } }
@@ -41,5 +41,5 @@ if ($app.HasExited) { throw "The app stopped, with code $($app.ExitCode)." }
 if ($app.MainWindowTitle -ne 'Sync check') { throw "The window's title is '$($app.MainWindowTitle)'." }
 Stop-Process $app
 $playing = $says -match '(?m)^Pause$' -and $says -match '(?m)^0:0[1-9]'
-if (-not $playing -and $says -notmatch 'The sound couldn.t play') { throw "Play did nothing. The window says:`n$says" }
+if (-not $playing -and $says -notmatch 'find a speaker') { throw "Play did nothing. The window says:`n$says" }
 $says
