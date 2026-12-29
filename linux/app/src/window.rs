@@ -6,7 +6,7 @@ use play198x_app::open::{Opened, open as open_bytes};
 use play198x_linux::player::Player;
 use play198x_linux::sound::SAMPLE_RATE;
 
-use crate::{details, tune};
+use crate::{details, film, picture, tune};
 
 /// A window that asks for a file.
 pub fn empty(app: &adw::Application) {
@@ -18,8 +18,10 @@ pub fn empty(app: &adw::Application) {
         .build();
     let page = adw::StatusPage::builder()
         .icon_name("folder-music-symbolic")
-        .title("Open a Tune")
-        .description("Music from the Amiga, Spectrum, C64, NES and more.")
+        .title("Open a File")
+        .description(
+            "Music, pictures and animations from the Amiga, Spectrum, C64, Atari ST and more.",
+        )
         .child(&button)
         .build();
     let window = window(app);
@@ -39,7 +41,13 @@ pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::Applicat
             |it| it.to_string_lossy().into_owned(),
         );
         let opened = match file.load_contents_future().await {
-            Ok((bytes, _)) => open_bytes(bytes.to_vec(), &name, SAMPLE_RATE),
+            Ok((bytes, _)) => {
+                // An animation takes a moment, because every frame is checked.
+                let name = name.clone();
+                gio::spawn_blocking(move || open_bytes(bytes.to_vec(), &name, SAMPLE_RATE))
+                    .await
+                    .unwrap_or_else(|_| Err("Something went wrong inside Play198x.".to_owned()))
+            }
             Err(error) => Err(error.message().to_owned()),
         };
         let window = reuse.unwrap_or_else(|| window(&app));
@@ -59,7 +67,8 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
             .tooltip_text("Open another file (Ctrl+O)")
             .build(),
     );
-    let message = match opened {
+    // The page, what goes beside it, and how much room the two need.
+    let (page, beside, room) = match opened {
         Ok(Opened::Tune(song)) => {
             let player = Player::new(*song);
             // Room for every channel in one row, with the details beside them.
@@ -68,29 +77,54 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
                 window.set_default_size(1000, 600);
             }
             let details = details::Details::new(&player);
-            let split = adw::OverlaySplitView::builder()
-                .sidebar_position(gtk::PackType::End)
-                .min_sidebar_width(240.0)
-                .max_sidebar_width(320.0)
-                .sidebar(&details.widget)
-                .build();
-            split.set_content(Some(&tune::page(window, name, player, details)));
-            add_details_button(window, &header, &split, if is_wide { 920.0 } else { 640.0 });
-            window.set_content(Some(&view(&header, &split)));
-            return;
+            let beside = details.widget.clone();
+            let page = tune::page(window, name, player, details);
+            (page, beside, if is_wide { 920.0 } else { 640.0 })
         }
-        Ok(Opened::Picture { .. } | Opened::Animation(_)) => {
-            "Play198x for Linux can’t show pictures yet.".to_owned()
+        Ok(Opened::Picture {
+            image,
+            motion,
+            format,
+            probable,
+        }) => {
+            let format = format.to_string_lossy();
+            let picture = picture::Picture {
+                image: &image,
+                motion,
+                format: &format,
+                is_guess: probable,
+            };
+            let (page, beside) = picture::page(name, picture);
+            (page, beside, 800.0)
         }
-        Ok(Opened::Archive(_)) => "Play198x for Linux can’t look inside archives yet.".to_owned(),
-        Err(message) => message,
+        Ok(Opened::Animation(animation)) => {
+            let (page, beside) = film::page(name, *animation);
+            (page, beside, 800.0)
+        }
+        Ok(Opened::Archive(_)) => {
+            let message = "Play198x for Linux can’t look inside archives yet.";
+            return refuse(window, &header, name, message);
+        }
+        Err(message) => return refuse(window, &header, name, &message),
     };
+    let split = adw::OverlaySplitView::builder()
+        .sidebar_position(gtk::PackType::End)
+        .min_sidebar_width(240.0)
+        .max_sidebar_width(320.0)
+        .sidebar(&beside)
+        .content(&page)
+        .build();
+    add_details_button(window, &header, &split, room);
+    window.set_content(Some(&view(&header, &split)));
+}
+
+fn refuse(window: &adw::ApplicationWindow, header: &adw::HeaderBar, name: &str, message: &str) {
     let page = adw::StatusPage::builder()
         .icon_name("dialog-question-symbolic")
         .title("Can’t Open This File")
         .description(glib::markup_escape_text(&format!("{name}: {message}")))
         .build();
-    window.set_content(Some(&view(&header, &page)));
+    window.set_content(Some(&view(header, &page)));
 }
 
 fn add_details_button(
@@ -131,7 +165,8 @@ fn view(header: &adw::HeaderBar, content: &impl IsA<gtk::Widget>) -> adw::Toolba
 fn window(app: &adw::Application) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .default_width(860)
+        // Room for a 320-pixel picture at twice its size, beside its details.
+        .default_width(900)
         .default_height(600)
         .width_request(360)
         .height_request(320)
@@ -144,7 +179,7 @@ fn window(app: &adw::Application) -> adw::ApplicationWindow {
         window,
         move |_, _| {
             glib::spawn_future_local(async move {
-                let dialog = gtk::FileDialog::builder().title("Open a Tune").build();
+                let dialog = gtk::FileDialog::builder().title("Open a File").build();
                 // The only error is that the reader changed their mind.
                 if let Ok(files) = dialog.open_multiple_future(Some(&window)).await {
                     let mut reuse =

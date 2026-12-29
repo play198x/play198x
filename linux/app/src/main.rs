@@ -1,7 +1,11 @@
 //! Play198x for Linux.
 
+mod canvas;
 mod details;
+mod film;
+mod keys;
 mod pattern;
+mod picture;
 mod strip;
 mod tune;
 mod window;
