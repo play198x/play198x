@@ -37,7 +37,7 @@ pactl info | tee "$out/server.txt"
 target/release/examples/delay pretend.monitor 25 | tee "$out/delay.txt"
 
 export DISPLAY=:97 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
-Xvfb "$DISPLAY" -screen 0 900x800x24 >"$out/xvfb.log" 2>&1 &
+Xvfb "$DISPLAY" -screen 0 1280x800x24 >"$out/xvfb.log" 2>&1 &
 sleep 2
 target/release/examples/click "$out/click.mod"
 target/release/play198x "$out/click.mod" >"$out/app.log" 2>&1 &
@@ -78,3 +78,19 @@ for _ in {1..20}; do
 done
 kill -0 "$app"
 ! cmp -s <(convert "$out/flash-1.png" rgb:-) <(convert "$out/flash-2.png" rgb:-)
+kill "$app"
+wait "$app" || true
+
+# Both of those files, in an archive.
+(cd "$out" && python3 -m zipfile -c both.zip click.mod flash.scr)
+target/release/play198x "$out/both.zip" >"$out/archive.log" 2>&1 &
+app=$!
+window="$(timeout 20 xdotool search --sync --onlyvisible --name 'both.zip' | head -1)"
+sleep 3
+xdotool windowfocus "$window" || true
+xdotool key space
+sleep 2
+import -window root "$out/archive.png"
+pactl list sink-inputs >"$out/archive-streams.txt"
+kill -0 "$app"
+grep -q 'Corked: no' "$out/archive-streams.txt"

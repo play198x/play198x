@@ -1,5 +1,6 @@
 //! Play198x for Linux.
 
+mod archive;
 mod canvas;
 mod details;
 mod film;

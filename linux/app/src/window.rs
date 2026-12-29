@@ -1,4 +1,4 @@
-//! One window for each file.
+//! One window for each file the reader opens.
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -6,7 +6,7 @@ use play198x_app::open::{Opened, open as open_bytes};
 use play198x_linux::player::Player;
 use play198x_linux::sound::SAMPLE_RATE;
 
-use crate::{details, film, picture, tune};
+use crate::{archive, details, film, picture, tune};
 
 /// A window that asks for a file.
 pub fn empty(app: &adw::Application) {
@@ -46,7 +46,7 @@ pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::Applicat
                 let name = name.clone();
                 gio::spawn_blocking(move || open_bytes(bytes.to_vec(), &name, SAMPLE_RATE))
                     .await
-                    .unwrap_or_else(|_| Err("Something went wrong inside Play198x.".to_owned()))
+                    .unwrap_or_else(|_| Err(WENT_WRONG.to_owned()))
             }
             Err(error) => Err(error.message().to_owned()),
         };
@@ -58,7 +58,11 @@ pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::Applicat
     });
 }
 
+/// Shown when the code that opens files panics.
+pub const WENT_WRONG: &str = "Something went wrong inside Play198x.";
+
 fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, String>) {
+    clear(window);
     let header = adw::HeaderBar::new();
     header.pack_start(
         &gtk::Button::builder()
@@ -67,19 +71,78 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
             .tooltip_text("Open another file (Ctrl+O)")
             .build(),
     );
+    if opened.is_ok() {
+        let details = gtk::ToggleButton::builder()
+            .icon_name("sidebar-show-right-symbolic")
+            .tooltip_text("Details (F9)")
+            .action_name("win.details")
+            .build();
+        header.pack_end(&details);
+    }
+    let content = match opened {
+        Ok(Opened::Archive(archive)) => {
+            // Room for the files, eight channels and the details.
+            window.set_default_size(1200, 640);
+            let (page, files) = archive::page(window, archive);
+            let files_button = gtk::ToggleButton::builder()
+                .icon_name("sidebar-show-symbolic")
+                .tooltip_text("Files")
+                .build();
+            header.pack_start(&files_button);
+            let split = adw::OverlaySplitView::builder()
+                .min_sidebar_width(200.0)
+                .max_sidebar_width(300.0)
+                .sidebar(&files)
+                .content(&page)
+                .build();
+            split
+                .bind_property("show-sidebar", &files_button, "active")
+                .bidirectional()
+                .sync_create()
+                .build();
+            collapsing(&split, 640.0)
+        }
+        opened => {
+            if let Ok(Opened::Tune(song)) = &opened
+                && song.about.channels > MANY
+            {
+                window.set_default_size(1000, 600);
+            }
+            file(window, name, opened, true)
+        }
+    };
+    window.set_content(Some(&view(&header, &content)));
+}
+
+/// More channels than fit in a row beside the details in a narrow window.
+const MANY: u8 = 4;
+
+/// Forget what the last file added to the window.
+pub fn clear(window: &adw::ApplicationWindow) {
+    for action in ["details", "previous-song", "next-song"] {
+        window.remove_action(action);
+    }
+}
+
+/// One file, with its details beside it, or why it can't be shown.
+pub fn file(
+    window: &adw::ApplicationWindow,
+    name: &str,
+    opened: Result<Opened, String>,
+    shows_details: bool,
+) -> gtk::Widget {
     // The page, what goes beside it, and how much room the two need.
     let (page, beside, room) = match opened {
         Ok(Opened::Tune(song)) => {
             let player = Player::new(*song);
-            // Room for every channel in one row, with the details beside them.
-            let is_wide = player.about.channels > 4;
-            if is_wide {
-                window.set_default_size(1000, 600);
-            }
+            let room = if player.about.channels > MANY {
+                880.0
+            } else {
+                640.0
+            };
             let details = details::Details::new(&player);
             let beside = details.widget.clone();
-            let page = tune::page(window, name, player, details);
-            (page, beside, if is_wide { 920.0 } else { 640.0 })
+            (tune::page(window, name, player, details), beside, room)
         }
         Ok(Opened::Picture {
             image,
@@ -101,11 +164,9 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
             let (page, beside) = film::page(name, *animation);
             (page, beside, 800.0)
         }
-        Ok(Opened::Archive(_)) => {
-            let message = "Play198x for Linux can’t look inside archives yet.";
-            return refuse(window, &header, name, message);
-        }
-        Err(message) => return refuse(window, &header, name, &message),
+        // Opening the archive listed what is in here instead.
+        Ok(Opened::Archive(_)) => return refusal(name, "There are too many files in here."),
+        Err(message) => return refusal(name, &message),
     };
     let split = adw::OverlaySplitView::builder()
         .sidebar_position(gtk::PackType::End)
@@ -114,46 +175,54 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
         .sidebar(&beside)
         .content(&page)
         .build();
-    add_details_button(window, &header, &split, room);
-    window.set_content(Some(&view(&header, &split)));
+    split.set_show_sidebar(shows_details);
+    window.add_action(&gio::PropertyAction::new("details", &split, "show-sidebar"));
+    collapsing(&split, room)
 }
 
-fn refuse(window: &adw::ApplicationWindow, header: &adw::HeaderBar, name: &str, message: &str) {
-    let page = adw::StatusPage::builder()
+/// Whether the reader has the details open beside `file`, if there was room to
+/// choose.
+pub fn shows_details(file: &gtk::Widget) -> Option<bool> {
+    let split = split(file)?;
+    (!split.is_collapsed()).then(|| split.shows_sidebar())
+}
+
+/// The page in what [`file`] returned, without its details.
+pub fn page(file: &gtk::Widget) -> Option<gtk::Widget> {
+    split(file)?.content()
+}
+
+fn split(file: &gtk::Widget) -> Option<adw::OverlaySplitView> {
+    let bin = file.downcast_ref::<adw::BreakpointBin>()?;
+    bin.child()?.downcast().ok()
+}
+
+fn refusal(name: &str, message: &str) -> gtk::Widget {
+    adw::StatusPage::builder()
         .icon_name("dialog-question-symbolic")
         .title("Can’t Open This File")
         .description(glib::markup_escape_text(&format!("{name}: {message}")))
-        .build();
-    window.set_content(Some(&view(header, &page)));
+        .build()
+        .upcast()
 }
 
-fn add_details_button(
-    window: &adw::ApplicationWindow,
-    header: &adw::HeaderBar,
-    split: &adw::OverlaySplitView,
-    narrow: f64,
-) {
-    let button = gtk::ToggleButton::builder()
-        .icon_name("sidebar-show-right-symbolic")
-        .tooltip_text("Details (F9)")
-        .build();
-    split
-        .bind_property("show-sidebar", &button, "active")
-        .bidirectional()
-        .sync_create()
-        .build();
-    header.pack_end(&button);
-    window.add_action(&gio::PropertyAction::new("details", split, "show-sidebar"));
-
-    // Over the tune rather than beside it, once there isn't room for both.
+/// Put the sidebar over the page rather than beside it, once there isn't room
+/// for both.
+fn collapsing(split: &adw::OverlaySplitView, room: f64) -> gtk::Widget {
     let narrow = adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
-        narrow,
+        room,
         adw::LengthUnit::Sp,
     );
     let breakpoint = adw::Breakpoint::new(narrow);
     breakpoint.add_setter(split, "collapsed", Some(&true.to_value()));
-    window.add_breakpoint(breakpoint);
+    let bin = adw::BreakpointBin::builder()
+        .width_request(340)
+        .height_request(260)
+        .child(split)
+        .build();
+    bin.add_breakpoint(breakpoint);
+    bin.upcast()
 }
 
 fn view(header: &adw::HeaderBar, content: &impl IsA<gtk::Widget>) -> adw::ToolbarView {
