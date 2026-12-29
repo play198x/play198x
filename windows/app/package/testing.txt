@@ -1,0 +1,14 @@
+Play198x for Windows, a test version
+
+It needs Windows 11.
+
+1. Install Microsoft's window library, if you haven't before:
+   https://aka.ms/windowsappsdk/2.6/2.6.4/windowsappruntimeinstall-PROCESSOR.exe
+2. Keep the files in this folder together, and open play198x.exe.
+   Windows warns you that it doesn't know this program, because it isn't signed
+   yet. If you got it from Play198x's own GitHub page, choose More info, then
+   Run anyway.
+
+Files don't open in it with a double-click. Choose Open, or drag them onto it.
+
+To remove it, delete this folder.

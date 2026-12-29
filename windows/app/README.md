@@ -30,7 +30,8 @@ window.
 app, its icons, its file types and its licences. The Windows App Runtime isn't in it,
 because Windows fetches that itself. The package isn't signed, so Windows won't
 install it: the Store signs it. `package/try.ps1` installs the files that went into
-it instead, on a computer in developer mode.
+it instead, on a computer in developer mode. For anyone else to test, there is a ZIP
+of the program, which runs from its folder.
 
 The Windows package workflow does both for each processor, and publishes nothing. The
 Store gives each app an identity, which goes in the repository variables
