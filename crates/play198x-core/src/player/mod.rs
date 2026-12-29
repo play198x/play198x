@@ -32,6 +32,8 @@ pub mod nsf;
 pub mod sap;
 #[cfg(feature = "sid")]
 pub mod sid;
+#[cfg(feature = "spc")]
+pub mod spc;
 #[cfg(feature = "ym")]
 pub mod ym;
 
@@ -48,6 +50,7 @@ mod dc;
     feature = "nsf",
     feature = "sap",
     feature = "sid",
+    feature = "spc",
     feature = "ym"
 ))]
 pub(crate) mod text;

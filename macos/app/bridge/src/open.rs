@@ -134,6 +134,7 @@ fn open_file(bytes: &[u8], sample_rate: u32) -> Result<Opened, String> {
         | Format::Nsf
         | Format::Sap
         | Format::Sid
+        | Format::Spc
         | Format::Ym => song::open(bytes.into(), format, None, sample_rate)
             .map(|song| Opened::Tune(Box::new(song))),
         Format::Anim => {
@@ -155,6 +156,7 @@ fn opens(format: Format, bytes: &[u8]) -> bool {
         Format::Sid => song::sid_opens(bytes),
         Format::Nsf => song::nsf_opens(bytes),
         Format::Sap => song::sap_opens(bytes),
+        Format::Spc => song::spc_opens(bytes),
         Format::Ym => song::ym_opens(bytes),
         Format::ProTracker
         | Format::Ay
@@ -183,6 +185,7 @@ fn name(format: Format) -> &'static CStr {
         Format::Gbs => c"Game Boy tune",
         Format::Nsf => c"NES tune",
         Format::Sap => c"Atari 8-bit tune",
+        Format::Spc => c"SNES tune",
         Format::Sid => c"C64 SID tune",
         Format::Ym => c"YM tune",
         Format::Anim => c"Amiga animation",

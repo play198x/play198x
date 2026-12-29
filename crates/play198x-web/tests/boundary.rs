@@ -262,6 +262,50 @@ fn a_sap_tune_plays_through_four_voices_or_eight() {
 }
 
 #[wasm_bindgen_test]
+fn an_spc_tune_plays_through_eight_voices() {
+    // BRA to itself, while the third voice plays a square wave.
+    let mut bytes = vec![0u8; 0x1_0200];
+    bytes[..27].copy_from_slice(b"SNES-SPC700 Sound File Data");
+    bytes[0x26] = 0x02;
+    bytes[0x2e..0x32].copy_from_slice(b"Tune");
+    bytes[0x4e..0x52].copy_from_slice(b"Game");
+    bytes[0xa9..0xaf].copy_from_slice(b"1\0\x00500");
+    bytes[0x300..0x302].copy_from_slice(&[0x2f, 0xfe]);
+    bytes[0x1100..0x1104].copy_from_slice(&[0x00, 0x11, 0x00, 0x11]);
+    bytes[0x1200..0x1209].copy_from_slice(&[0xb3, 0x77, 0x77, 0x77, 0x77, 0x99, 0x99, 0x99, 0x99]);
+    for (register, value) in [
+        (0x20, 0x40),
+        (0x23, 0x04),
+        (0x27, 0x7f),
+        (0x0c, 0x7f),
+        (0x4c, 0x04),
+        (0x5d, 0x10),
+        (0x6c, 0x20),
+    ] {
+        bytes[0x1_0100 + register] = value;
+    }
+    let probed = play198x_web::probe(&bytes).expect("an SPC header");
+    assert_eq!(probed.format(), "spc");
+    let meta = play198x_web::spc_meta(&bytes).expect("an SPC header");
+    assert_eq!((&*meta.title(), &*meta.game()), ("Tune", "Game"));
+    assert_eq!(meta.duration_ms(), Some(1_500.0));
+
+    let mut player = play198x_web::Player::new(&bytes, 0, 48_000).expect("a playable tune");
+    assert_eq!(player.voice_count(), 8);
+    for _ in 0..8 {
+        player.render(128);
+    }
+    let voices = player.debug_voices();
+    let loud = |voice: usize| voices[voice * 128..][..128].iter().any(|&it| it != 0.0);
+    assert!(loud(2) && !loud(0) && !loud(7));
+    assert!(!player.finished());
+    for _ in 0..600 {
+        player.render(128);
+    }
+    assert!(player.finished(), "after a second and a half");
+}
+
+#[wasm_bindgen_test]
 fn an_ay_file_probes_as_certain_even_though_this_shell_cannot_play_it() {
     let probed = play198x_web::probe(&ay_header()).expect("a full-length ZXAY/EMUL header");
     assert_eq!(probed.format(), "ay");

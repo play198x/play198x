@@ -4,9 +4,9 @@ Open, identify and render retro media: Sinclair Spectrum, Commodore 64 and
 Commodore Amiga images (including HAM and Extra Half-Brite), Atari ST DEGAS and
 NEOchrome pictures, Amiga ANIM
 animations, ProTracker modules, Spectrum `.ay` tunes, callable ROM-free PSID tunes,
-NES `.nsf` tunes, Game Boy `.gbs` tunes, Atari ST `.ym` tunes and Atari 8-bit
-`.sap` tunes (playback behind the `ay`, `sid`, `nsf`, `gbs`, `ym` and `sap`
-features).
+NES `.nsf` tunes, Game Boy `.gbs` tunes, Atari ST `.ym` tunes, Atari 8-bit
+`.sap` tunes and SNES `.spc` tunes (playback behind the `ay`, `sid`, `nsf`, `gbs`,
+`ym`, `sap` and `spc` features).
 
 The library takes a path, works out what the bytes are, and hands back either an
 RGBA image or a module you can play. It is the engine underneath the Play198x
@@ -38,14 +38,14 @@ palette lookups those crates deliberately do not do, and the ProTracker engine.
 
 ## What it does not do
 
-No user interface, no audio device, no async. AY, SID, NSF, GBS and SAP are the code-driven exceptions:
+No user interface, no audio device, no async. AY, SID, NSF, GBS, SAP and SPC are the code-driven exceptions:
 identifying an `.ay` needs no chip at all (see "What it does"), and playing
 one — a virtual 128K Spectrum running the tune's own Z80 code, driving an
 AY-3-8910 — lives here behind the optional `ay` feature. Callable PSID uses
 Emu198x's published 6502 and SID cores behind `sid`, and NSF its 6502 and NES
 sound chip behind `nsf`, for tunes that need no extra sound chip. GBS uses its Game Boy processor and sound chip
 behind `gbs`, and SAP its 6502 and Atari POKEY sound chip behind `sap`, one or
-two of them. YM tunes are
+two of them. An SPC tune runs its SPC700 and S-DSP sound chip behind `spc`. YM tunes are
 recordings and not programs, so `ym` needs only the sound chip. All are off by default so
 a picture consumer acquires neither CPU nor sound chip.
 Animation formats other than ANIM operation 5 are not here either.

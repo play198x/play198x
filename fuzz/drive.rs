@@ -34,6 +34,8 @@ use play198x_core::player::sap::SapPlayer;
 use play198x_core::player::sap::format as sap_format;
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format as sid_format;
+use play198x_core::player::spc::SpcPlayer;
+use play198x_core::player::spc::format as spc_format;
 use play198x_core::player::ym::{self, YmPlayer};
 use play198x_core::probe::{self, Format};
 
@@ -60,7 +62,7 @@ pub const MAX_READS: usize = 16;
 pub const MAX_PLAYED: usize = 4;
 
 /// Every format, so a decoder is asked about bytes it was not built for too.
-pub const FORMATS: [Format; 14] = [
+pub const FORMATS: [Format; 15] = [
     Format::Scr,
     Format::Koala,
     Format::ArtStudio,
@@ -75,6 +77,7 @@ pub const FORMATS: [Format; 14] = [
     Format::Ym,
     Format::Gbs,
     Format::Sap,
+    Format::Spc,
 ];
 
 /// Decode `bytes` as a still picture of `format`, and describe the result.
@@ -416,6 +419,35 @@ pub fn gbs_play(bytes: &[u8], song: usize, rate: u32, frames: usize) {
     probe!(pump_player.source().last_error());
 }
 
+/// Parse an SPC file without running it.
+pub fn spc_parse(bytes: &[u8]) {
+    let result = spc_format::parse(bytes);
+    probe!(result.as_ref().map(metadata::spc_meta));
+}
+
+/// Pick up an SPC snapshot, then run `frames` frames: some direct, the rest
+/// through the frame pump.
+pub fn spc_play(bytes: &[u8], rate: u32, frames: usize) {
+    let result = SpcPlayer::new(bytes, rate);
+    crate::common::probe_err(&result);
+    let Ok(mut player) = result else {
+        return;
+    };
+    let direct = frames / 2;
+    for _ in 0..direct {
+        probe!(player.frame());
+        probe!(player.last_error());
+    }
+    let per_frame = (rate as usize / 50).max(1);
+    let ending = player.ends_after();
+    let mut pump_player = FramePump::new(player);
+    if let Some((length, fade)) = ending {
+        pump_player.end_after(length, fade);
+    }
+    pump(&mut pump_player, per_frame * (frames - direct));
+    probe!(pump_player.source().last_error());
+}
+
 /// Parse a SAP file without running it.
 pub fn sap_parse(bytes: &[u8]) {
     let result = sap_format::parse(bytes);
@@ -572,6 +604,10 @@ pub fn play_any(bytes: &[u8]) {
             gbs_parse(bytes);
             let song = gbs_format::parse(bytes).map_or(0, |file| usize::from(file.start_song - 1));
             gbs_play(bytes, song, 22_050, 2);
+        }
+        Format::Spc => {
+            spc_parse(bytes);
+            spc_play(bytes, 22_050, 2);
         }
         Format::Sap => {
             sap_parse(bytes);

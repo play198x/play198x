@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0] - 2026-12-29
+
+### Added
+
+- `Player` plays SNES music (`.spc`). `voiceCount` is 8, and `voiceNote` is
+  always 0, because the voices play recorded sounds. `finished` becomes true
+  when a tune that gives its length has faded out.
+- `spcMeta` reads a tune's title, game, artist, publisher, year, comment and
+  length.
+
 ## [0.10.0] - 2026-12-28
 
 ### Added

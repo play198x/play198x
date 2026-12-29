@@ -7,7 +7,7 @@ name = "play198x-core"
 # so that inverting it has to be a deliberate edit rather than an omission.
 publish = true
 version = "0.6.0"
-description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay, C64 SID, NES NSF, Atari ST YM, Game Boy GBS and Atari 8-bit SAP tunes (playback behind the `ay`, `sid`, `nsf`, `ym`, `gbs` and `sap` features)."
+description = "Open, identify and render retro media — Spectrum, C64 and Amiga images, Amiga ANIM animations, ProTracker modules, and Spectrum .ay, C64 SID, NES NSF, Atari ST YM, Game Boy GBS, Atari 8-bit SAP and SNES SPC tunes (playback behind the `ay`, `sid`, `nsf`, `ym`, `gbs`, `sap` and `spc` features)."
 keywords = ["retro", "amiga", "protracker", "c64", "spectrum"]
 categories = ["multimedia", "emulators"]
 readme = "README.md"
@@ -39,6 +39,8 @@ zip = { version = "9", default-features = false, features = [
 # render an image.
 emu198x-zilog-z80 = { version = "0.9", optional = true }
 emu198x-gi-ay-3-8910 = { version = "0.6.4", optional = true }
+emu198x-sony-s-dsp = { version = "0.1.2", optional = true }
+emu198x-sony-spc700 = { version = "0.1.1", optional = true }
 emu198x-atari-pokey = { version = "0.1.4", optional = true }
 emu198x-mos-6502 = { version = "0.6", optional = true }
 emu198x-ricoh-apu-2a03 = { version = "0.6.3", optional = true }
@@ -105,6 +107,8 @@ gbs = ["dep:emu198x-nintendo-game-boy-apu", "dep:emu198x-sharp-lr35902"]
 
 # Atari 8-bit music. Off by default for the same reason as `sid`.
 sap = ["dep:emu198x-atari-pokey", "dep:emu198x-mos-6502"]
+# SNES music. Off by default for the same reason as `sid`.
+spc = ["dep:emu198x-sony-s-dsp", "dep:emu198x-sony-spc700"]
 
 [lints]
 workspace = true

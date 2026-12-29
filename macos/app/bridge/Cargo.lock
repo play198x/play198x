@@ -109,6 +109,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu198x-sony-s-dsp"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0da5b3979889c84605de216c3863ca119898f3f16d58d19109a78b6e8df53218"
+dependencies = [
+ "serde",
+ "serde-big-array",
+]
+
+[[package]]
+name = "emu198x-sony-spc700"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d543e9d234ba0a741b7463aa0c03bd3b4271d4964d59512154b4982495a0959"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "emu198x-zilog-z80"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -287,6 +306,8 @@ dependencies = [
  "emu198x-nintendo-game-boy-apu",
  "emu198x-ricoh-apu-2a03",
  "emu198x-sharp-lr35902",
+ "emu198x-sony-s-dsp",
+ "emu198x-sony-spc700",
  "emu198x-zilog-z80",
  "format198x-atari-st-degas",
  "format198x-atari-st-neochrome",

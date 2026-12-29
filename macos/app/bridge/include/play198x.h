@@ -84,6 +84,8 @@ typedef enum {
     /// Four channels, and perhaps a fifth for the computer's own speaker. Or
     /// eight for two sound chips: the left one's first.
     P198_KIND_SAP = 6,
+    /// Eight channels, which play recorded sounds, so they have no notes.
+    P198_KIND_SPC = 7,
 } P198TuneKind;
 
 typedef struct {

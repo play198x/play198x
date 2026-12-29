@@ -294,6 +294,39 @@ pub fn gbs_meta(file: &crate::player::gbs::format::GbsFile) -> GbsMeta {
     }
 }
 
+/// What an SPC file says about its tune.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SpcMeta {
+    pub title: String,
+    pub game: String,
+    pub artist: String,
+    /// The game's publisher and year, as many of the two as the file gives.
+    pub copyright: String,
+    pub comment: String,
+    /// How long it plays before it fades out. `None` when the file doesn't
+    /// say, and it plays for ever.
+    pub length: Option<Duration>,
+    /// How long it takes to fade out.
+    pub fade: Duration,
+}
+
+/// Describe an SPC tune.
+#[cfg(feature = "spc")]
+#[must_use]
+pub fn spc_meta(file: &crate::player::spc::format::SpcFile) -> SpcMeta {
+    let year = file.year.map(|it| it.to_string()).unwrap_or_default();
+    SpcMeta {
+        title: file.title.clone(),
+        game: file.game.clone(),
+        artist: file.artist.clone(),
+        copyright: format!("{year} {}", file.publisher).trim().to_owned(),
+        comment: file.comment.clone(),
+        length: file.length,
+        fade: file.fade,
+    }
+}
+
 /// What a SAP header says about itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
