@@ -10,7 +10,7 @@ use windows_reactor::*;
 
 use crate::paint::Paint;
 use crate::pattern::GUTTER;
-use crate::tune::{Message, Window};
+use crate::tune::{Message, Tune};
 
 pub const GAP: f64 = 6.0;
 /// Frames across a wave: 16 ms.
@@ -33,7 +33,7 @@ pub fn per_row(player: &Player, width: f64) -> usize {
 }
 
 /// Clear buttons, which lie over the drawing.
-pub fn buttons(player: &Player, per_row: usize, context: &ViewContext<Window>) -> View {
+pub fn buttons(player: &Player, per_row: usize, context: &ViewContext<Tune>) -> View {
     let channels = usize::from(player.about.channels);
     let buttons = (0..channels).map(|channel| {
         let is_muted = player.muted() >> channel & 1 == 1;

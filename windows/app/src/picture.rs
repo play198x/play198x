@@ -80,10 +80,9 @@ impl Picture {
     }
 }
 
-pub struct Window {
+pub struct Page {
     picture: Rc<Picture>,
     is_moving: bool,
-    shows_details: bool,
     redraw: Invalidator,
 }
 
@@ -92,21 +91,20 @@ pub enum Message {
     Toggle,
     /// What the button now says, which may only repeat what it was told.
     Move(Option<bool>),
-    Details,
 }
 
-impl Component for Window {
-    type Input = File<Rc<Picture>>;
+impl Component for Page {
+    type Input = window::Page<Rc<Picture>>;
     type Message = Message;
 
-    fn create(file: &Self::Input, _: &ComponentContext<Self>) -> Self {
+    fn create(input: &Self::Input, _: &ComponentContext<Self>) -> Self {
         // A Spectrum always flashed. An Amiga picture can have cycling switched
         // on that the artist never asked for, so that waits for the reader.
-        let flashes = file.content().kind() == Some(MotionKind::Flash);
+        let picture = input.file.content().clone();
+        let flashes = picture.kind() == Some(MotionKind::Flash);
         Self {
-            picture: file.content().clone(),
+            picture,
             is_moving: flashes && allows_animations(),
-            shows_details: true,
             redraw: Invalidator::new(),
         }
     }
@@ -115,7 +113,6 @@ impl Component for Window {
         match message {
             Message::Toggle => self.is_moving = !self.is_moving,
             Message::Move(is_moving) => self.is_moving = is_moving.unwrap_or(false),
-            Message::Details => self.shows_details = !self.shows_details,
         }
         if !self.is_moving {
             self.picture.stop();
@@ -123,7 +120,7 @@ impl Component for Window {
         self.redraw.invalidate();
     }
 
-    fn view(&self, file: &Self::Input, context: &mut ViewContext<Self>) -> View {
+    fn view(&self, input: &Self::Input, context: &mut ViewContext<Self>) -> View {
         let picture = self.picture.clone();
         let canvas = if self.is_moving {
             let picture = picture.clone();
@@ -159,24 +156,18 @@ impl Component for Window {
                 .horizontal_alignment(HorizontalAlignment::Center)
                 .tooltip(tip);
             buttons.push(KeyedView::new("move", button));
+            input.space.set(Some(context.message(Message::Toggle)));
             keys.push(KeyAccelerator::new(
                 AcceleratorKey::Space,
                 AcceleratorModifiers::None,
                 context.message(Message::Toggle),
             ));
         }
-        let button = window::details_button(self.shows_details, context.message(Message::Details));
-        buttons.push(KeyedView::new(
-            "details",
-            Border::new()
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .content(button),
-        ));
         let page = Grid::new()
             .rows([GridLength::Star(1.0), GridLength::Auto])
             .children((
                 Border::new()
-                    .automation_name(file.name())
+                    .automation_name(input.file.name())
                     .margin(Thickness::new(12.0, 8.0, 12.0, 0.0))
                     .content(canvas),
                 Grid::new()
@@ -184,10 +175,11 @@ impl Component for Window {
                     .margin(Thickness::new(12.0, 10.0, 12.0, 10.0))
                     .keyed_children(buttons),
             ));
-        let details = self
+        let details = input
+            .room
             .shows_details
             .then(|| View::component::<details::Panel>(picture.details.clone()));
-        window::show(context, file.name(), page, details, keys)
+        window::beside(page, details, keys)
     }
 }
 

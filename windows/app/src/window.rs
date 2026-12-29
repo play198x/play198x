@@ -1,14 +1,23 @@
-//! What every kind of window has: a name, and details that can be hidden.
+//! A window: the file it was given, once that has been read.
 
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use play198x_app::click;
+use play198x_app::open::{Opened, open};
+use play198x_windows::player::Player;
+use play198x_windows::sound::SAMPLE_RATE;
 use windows_reactor::*;
 
-use crate::details;
+use crate::{archive, details, film, picture, tune};
 
 pub const MARGIN: f64 = 16.0;
 
-/// What `main` hands a window: the file's name, and what is in it.
+/// Shown when the code that opens files panics.
+pub const WENT_WRONG: &str = "Something went wrong inside Play198x.";
+
+/// A file's name, and what is in it. Copies share the one file.
 pub struct File<T>(Rc<(String, T)>);
 
 impl<T> File<T> {
@@ -38,19 +47,67 @@ impl<T> PartialEq for File<T> {
     }
 }
 
-/// Give the window its name and look, and put `details` beside `page`.
-pub fn show<C: Component>(
-    context: &mut ViewContext<C>,
-    name: &str,
+/// What a page needs to know about the window it is in.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Room {
+    pub width: f64,
+    pub shows_details: bool,
+    pub is_dark: bool,
+}
+
+/// What the space bar does to the page that is showing. A list beside the page
+/// needs this, because the space bar would otherwise press the row it is on.
+#[derive(Clone, Default)]
+pub struct Space(Rc<RefCell<Option<Callback<()>>>>);
+
+impl Space {
+    pub fn set(&self, act: Option<Callback<()>>) {
+        self.0.replace(act);
+    }
+
+    /// Whether there was anything to do.
+    pub fn press(&self) -> bool {
+        let act = self.0.borrow().clone();
+        act.inspect(|act| act.call(())).is_some()
+    }
+}
+
+/// There is one for each window.
+impl PartialEq for Space {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// What a page is given: its file, and the room it has.
+pub struct Page<T> {
+    pub file: File<T>,
+    pub room: Room,
+    pub space: Space,
+}
+
+impl<T> Clone for Page<T> {
+    fn clone(&self) -> Self {
+        Self {
+            file: self.file.clone(),
+            room: self.room,
+            space: self.space.clone(),
+        }
+    }
+}
+
+impl<T> PartialEq for Page<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.file == other.file && self.room == other.room && self.space == other.space
+    }
+}
+
+/// A page with its details beside it.
+pub fn beside(
     page: impl Into<View>,
     details: Option<View>,
-    keys: Vec<KeyAccelerator>,
+    keys: impl IntoIterator<Item = KeyAccelerator>,
 ) -> View {
-    context.window_visuals(
-        WindowVisuals::new()
-            .client_size(960.0, 640.0)
-            .backdrop(SystemBackdrop::Mica),
-    );
     let mut columns = vec![KeyedView::new("page", page.into())];
     if let Some(details) = details {
         let panel = Border::new()
@@ -60,25 +117,11 @@ pub fn show<C: Component>(
             .content(details);
         columns.push(KeyedView::new("details", panel));
     }
-    let content = Grid::new()
+    Grid::new()
         .columns([GridLength::Star(1.0), GridLength::Auto])
         .key_accelerators(KeyAccelerators::new(keys))
-        .keyed_children(columns);
-    context.window_frame(name, content)
-}
-
-/// The button that shows and hides the details.
-pub fn details_button(shows_details: bool, press: Callback<()>) -> View {
-    Button::new()
-        .content(symbol("\u{E946}", 16.0))
-        .automation_name(if shows_details {
-            "Hide details"
-        } else {
-            "Show details"
-        })
-        .style(ButtonStyle::Subtle)
-        .on_click(press)
-        .tooltip("Details")
+        .keyed_children(columns)
+        .into()
 }
 
 /// One of Windows' own symbols.
@@ -86,24 +129,224 @@ pub fn symbol(glyph: &str, size: f64) -> FontIcon {
     FontIcon::new().glyph(glyph).font_size(size)
 }
 
-/// Why a file can't be shown.
-pub struct Refusal;
-
-impl Component for Refusal {
-    type Input = File<String>;
-    type Message = ();
-
-    fn create(_: &Self::Input, _: &ComponentContext<Self>) -> Self {
-        Self
-    }
-
-    fn update(&mut self, (): (), _: &ComponentContext<Self>) {}
-
-    fn view(&self, file: &Self::Input, context: &mut ViewContext<Self>) -> View {
-        let message = TextBlock::new()
-            .text(file.content())
+/// A few words in the middle of the space.
+pub fn notice(title: &str, text: &str) -> View {
+    let line = |text: &str| {
+        TextBlock::new()
+            .text(text)
             .text_wrapping(TextWrapping::Wrap)
-            .margin(MARGIN);
-        show(context, file.name(), message, None, Vec::new())
+            .horizontal_alignment(HorizontalAlignment::Center)
+    };
+    StackPanel::new()
+        .spacing(8.0)
+        .margin(MARGIN * 2.0)
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((
+            line(title)
+                .font_size(20.0)
+                .font_weight(FontWeight::SEMI_BOLD),
+            line(text).opacity(0.75),
+        ))
+        .into()
+}
+
+/// What a window, or the space beside an archive's list, can hold.
+pub enum Content {
+    Nothing,
+    Reading,
+    Tune(File<Rc<Player>>),
+    Picture(File<Rc<picture::Picture>>),
+    Film(File<Rc<film::Film>>),
+    Archive(File<archive::Archive>),
+    Refused(String),
+}
+
+impl Content {
+    pub fn new(name: &str, opened: Result<Opened, String>) -> Self {
+        let name = name.to_owned();
+        match opened {
+            Ok(Opened::Tune(song)) => Self::Tune(File::new(name, Player::new(*song))),
+            Ok(Opened::Picture {
+                image,
+                motion,
+                format,
+                probable,
+            }) => {
+                let format = format.to_string_lossy();
+                let picture = picture::Picture::new(image, motion, &format, probable);
+                Self::Picture(File::new(name, picture))
+            }
+            Ok(Opened::Animation(animation)) => {
+                Self::Film(File::new(name, film::Film::new(*animation)))
+            }
+            Ok(Opened::Archive(archive)) => Self::Archive(File::new(name, archive.into())),
+            Err(message) => Self::Refused(format!("{name}: {message}")),
+        }
     }
+
+    /// `key` must differ for each file, or one would take over another's page.
+    pub fn view(&self, key: usize, room: Room, space: &Space) -> KeyedView {
+        fn page<C: Component<Input = Page<T>>, T>(
+            file: &File<T>,
+            room: Room,
+            space: &Space,
+        ) -> View {
+            let (file, space) = (file.clone(), space.clone());
+            View::component::<C>(Page { file, room, space })
+        }
+        let view = match self {
+            Self::Nothing => Grid::new().into(),
+            Self::Reading => ProgressRing::new()
+                .horizontal_alignment(HorizontalAlignment::Center)
+                .vertical_alignment(VerticalAlignment::Center)
+                .into(),
+            Self::Tune(file) => page::<tune::Tune, _>(file, room, space),
+            Self::Picture(file) => page::<picture::Page, _>(file, room, space),
+            Self::Film(file) => page::<film::Page, _>(file, room, space),
+            Self::Archive(file) => page::<archive::Page, _>(file, room, space),
+            Self::Refused(message) => notice("Can’t Open This File", message),
+        };
+        KeyedView::new(key.to_string(), view)
+    }
+
+    fn has_details(&self) -> bool {
+        matches!(
+            self,
+            Self::Tune(_) | Self::Picture(_) | Self::Film(_) | Self::Archive(_)
+        )
+    }
+}
+
+/// What to put in a new window.
+#[derive(Clone, PartialEq)]
+pub enum Start {
+    File(PathBuf),
+    /// A built-in click, about once a second, so that eye and ear can check the
+    /// drawing against the sound.
+    SyncCheck,
+}
+
+pub struct Window {
+    name: String,
+    content: Content,
+    /// Counts the files this window has shown.
+    file: usize,
+    room: Room,
+    space: Space,
+}
+
+pub enum Message {
+    Opened(Box<Result<Opened, String>>),
+    Details,
+    Scheme(ColorScheme),
+    Size(WindowSize),
+}
+
+impl Component for Window {
+    type Input = Start;
+    type Message = Message;
+
+    fn create(start: &Start, context: &ComponentContext<Self>) -> Self {
+        let mut window = Self {
+            name: String::new(),
+            content: Content::Nothing,
+            file: 0,
+            room: Room {
+                width: 960.0,
+                shows_details: true,
+                is_dark: false,
+            },
+            space: Space::default(),
+        };
+        match start {
+            Start::File(path) => window.read(path, context),
+            Start::SyncCheck => {
+                window.name = "Sync check".to_owned();
+                window.content = Content::new(&window.name, open(click::module(), "", SAMPLE_RATE));
+            }
+        }
+        window
+    }
+
+    fn update(&mut self, message: Message, _: &ComponentContext<Self>) {
+        match message {
+            Message::Opened(opened) => {
+                self.content = Content::new(&self.name, *opened);
+                self.file += 1;
+            }
+            Message::Details => self.room.shows_details = !self.room.shows_details,
+            Message::Scheme(scheme) => self.room.is_dark = matches!(scheme, ColorScheme::Dark),
+            Message::Size(size) => self.room.width = size.width,
+        }
+    }
+
+    fn view(&self, _: &Start, context: &mut ViewContext<Self>) -> View {
+        context.on_color_scheme(context.callback(Message::Scheme));
+        context.on_window_size(context.callback(Message::Size));
+        // Room for a 320-pixel picture at twice its size, beside its details.
+        context.window_visuals(
+            WindowVisuals::new()
+                .client_size(960.0, 640.0)
+                .backdrop(SystemBackdrop::Mica),
+        );
+        context.window_title(&self.name);
+        let mut buttons = Vec::new();
+        if self.content.has_details() {
+            let name = if self.room.shows_details {
+                "Hide details"
+            } else {
+                "Show details"
+            };
+            let button = Button::new()
+                .content(symbol("\u{E946}", 16.0))
+                .automation_name(name)
+                .style(ButtonStyle::Subtle)
+                .on_click(context.callback(|()| Message::Details))
+                .tooltip(name);
+            buttons.push(KeyedView::new("details", button));
+        }
+        let bar = TitleBar::new().title(&self.name).right_header(
+            StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(4.0)
+                .keyed_children(buttons),
+        );
+        let content = Grid::new().grid_row(1).keyed_children([self.content.view(
+            self.file,
+            self.room,
+            &self.space,
+        )]);
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::Star(1.0)])
+            .children((bar, content))
+            .into()
+    }
+}
+
+impl Window {
+    /// An animation takes a moment, because every frame is checked.
+    fn read(&mut self, path: &Path, context: &ComponentContext<Self>) {
+        self.name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        self.content = Content::Reading;
+        let (path, name) = (path.to_owned(), self.name.clone());
+        context.spawn_background(move |_| {
+            Message::Opened(Box::new(caught(|| {
+                let bytes = std::fs::read(&path)
+                    .map_err(|error| format!("The file couldn’t be read. {error}"))?;
+                open(bytes, &name, SAMPLE_RATE)
+            })))
+        });
+    }
+}
+
+/// Turn a panic while opening a file into a message, not a dead window.
+pub fn caught(
+    work: impl FnOnce() -> Result<Opened, String> + std::panic::UnwindSafe,
+) -> Result<Opened, String> {
+    std::panic::catch_unwind(work).unwrap_or_else(|_| Err(WENT_WRONG.to_owned()))
 }

@@ -105,12 +105,11 @@ impl Film {
     }
 }
 
-pub struct Window {
+pub struct Page {
     film: Rc<Film>,
     /// Which of the film's speeds is chosen.
     speed: usize,
     repeats: bool,
-    shows_details: bool,
     /// Where the slider was last put, which it reports back.
     slid: Cell<usize>,
     redraw: Invalidator,
@@ -125,19 +124,17 @@ pub enum Message {
     Slide(f64),
     Repeat(Option<bool>),
     Speed(Option<usize>),
-    Details,
 }
 
-impl Component for Window {
-    type Input = File<Rc<Film>>;
+impl Component for Page {
+    type Input = window::Page<Rc<Film>>;
     type Message = Message;
 
-    fn create(file: &Self::Input, _: &ComponentContext<Self>) -> Self {
+    fn create(input: &Self::Input, _: &ComponentContext<Self>) -> Self {
         Self {
-            film: file.content().clone(),
+            film: input.file.content().clone(),
             speed: 0,
             repeats: true,
-            shows_details: true,
             slid: Cell::default(),
             redraw: Invalidator::new(),
             tick: None,
@@ -166,7 +163,6 @@ impl Component for Window {
                 let jiffies = chosen.and_then(|it| NonZeroU32::new(SPEEDS.get(it)?.1));
                 film.animation.borrow_mut().set_forced_jiffies(jiffies);
             }
-            Message::Details => self.shows_details = !self.shows_details,
         }
         self.redraw.invalidate();
         self.tick = film
@@ -174,7 +170,7 @@ impl Component for Window {
             .then(|| context.set_timeout(TICK, Message::Tick));
     }
 
-    fn view(&self, file: &Self::Input, context: &mut ViewContext<Self>) -> View {
+    fn view(&self, input: &Self::Input, context: &mut ViewContext<Self>) -> View {
         let film = self.film.clone();
         let canvas = if film.is_playing() {
             Canvas::animated(move |frame| {
@@ -188,7 +184,7 @@ impl Component for Window {
             .rows([GridLength::Star(1.0), GridLength::Auto])
             .children((
                 Border::new()
-                    .automation_name(file.name())
+                    .automation_name(input.file.name())
                     .margin(Thickness::new(12.0, 8.0, 12.0, 0.0))
                     .content(canvas),
                 self.controls(context).grid_row(1),
@@ -201,14 +197,16 @@ impl Component for Window {
         .map(|(key, message)| {
             KeyAccelerator::new(key, AcceleratorModifiers::None, context.message(message))
         });
-        let details = self
+        let details = input
+            .room
             .shows_details
             .then(|| View::component::<details::Panel>(self.film.details.clone()));
-        window::show(context, file.name(), page, details, keys.into())
+        input.space.set(Some(context.message(Message::Toggle)));
+        window::beside(page, details, keys)
     }
 }
 
-impl Window {
+impl Page {
     fn controls(&self, context: &mut ViewContext<Self>) -> StackPanel {
         let animation = self.film.animation.borrow();
         let (frame, frames) = (animation.frame_index(), animation.info().frames);
@@ -280,11 +278,7 @@ impl Window {
                     step("\u{E892}", "Previous frame", "Left", -1, frame > 0),
                     step("\u{E893}", "Next frame", "Right", 1, frame + 1 < frames),
                 )),
-                row().grid_column(1).children((
-                    repeat,
-                    speeds,
-                    window::details_button(self.shows_details, context.message(Message::Details)),
-                )),
+                row().grid_column(1).children((repeat, speeds)),
             ));
         StackPanel::new()
             .spacing(4.0)
