@@ -1,0 +1,76 @@
+name: Windows package
+
+# Packages the Windows app for each processor, as the Microsoft Store takes it.
+# It publishes nothing: the packages are artifacts, to send to the Store by hand.
+on:
+  pull_request:
+    paths:
+      - 'windows/app/package/**'
+      - 'scripts/licences.py'
+      - '.github/workflows/windows-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package (${{ matrix.processor }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            processor: x64
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            processor: arm64
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PROCESSOR: ${{ matrix.processor }}
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows/app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          rustup show
+          cargo build --release --locked --bins
+      - name: List the licences
+        run: python ../../scripts/licences.py "$env:RUNNER_TEMP/licences.txt" Cargo.toml $env:TARGET
+      - name: Package
+        env:
+          # From the Store, when we register. Without them it can only be tried.
+          IDENTITY: ${{ vars.WINDOWS_STORE_IDENTITY || 'Play198x.Play198x' }}
+          PUBLISHER: ${{ vars.WINDOWS_STORE_PUBLISHER || 'CN=Play198x' }}
+          AUTHOR: ${{ vars.WINDOWS_STORE_AUTHOR || 'Play198x' }}
+        run: >-
+          ./package/package.ps1 $env:PROCESSOR "$env:RUNNER_TEMP/out"
+          -Licences "$env:RUNNER_TEMP/licences.txt"
+          -Identity $env:IDENTITY -Publisher $env:PUBLISHER -Author $env:AUTHOR
+      - name: Install the WinUI runtime
+        run: |
+          # The oldest that the package allows.
+          Invoke-WebRequest "https://aka.ms/windowsappsdk/2.6/2.6.4/windowsappruntimeinstall-$env:PROCESSOR.exe" -OutFile "$env:RUNNER_TEMP/runtime.exe"
+          & "$env:RUNNER_TEMP/runtime.exe" --quiet | Out-Default
+          if ($LASTEXITCODE) { throw 'The runtime did not install.' }
+      - name: Install the package, as a check
+        run: |
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+          ./package/try.ps1 "$env:RUNNER_TEMP/out/$env:PROCESSOR"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-package-${{ matrix.processor }}
+          path: ${{ runner.temp }}/out/Play198x-*
+          if-no-files-found: error

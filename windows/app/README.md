@@ -1,9 +1,9 @@
 # Play198x for Windows
 
-The native Windows app, built on WinUI. So far it plays every kind of tune, shows
-every kind of picture and animation, and looks inside archives and disk images. It
-is not packaged yet, so File Explorer doesn’t know which files it opens. The [plan](https://github.com/play198x/docs/blob/main/plans/2026-12-29-windows-app.md)
-says what comes next.
+The native Windows app, built on WinUI. It plays every kind of tune, shows every
+kind of picture and animation, and looks inside archives and disk images. It isn’t
+released yet. The [plan](https://github.com/play198x/docs/blob/main/plans/2026-12-29-windows-app.md)
+says why it is built this way.
 
 It needs Windows 11 and version 2.6 of the
 [Windows App Runtime](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads).
@@ -23,3 +23,17 @@ computer hasn't been measured yet.
 
 `try.ps1 <folder>` opens the built app, presses Play and takes a picture of its
 window.
+
+## Packaging
+
+`package/package.ps1` makes the MSIX file that the Microsoft Store takes, with the
+app, its icons, its file types and its licences. The Windows App Runtime isn't in it,
+because Windows fetches that itself. The package isn't signed, so Windows won't
+install it: the Store signs it. `package/try.ps1` installs the files that went into
+it instead, on a computer in developer mode.
+
+The Windows package workflow does both for each processor, and publishes nothing. The
+Store gives each app an identity, which goes in the repository variables
+`WINDOWS_STORE_IDENTITY`, `WINDOWS_STORE_PUBLISHER` and `WINDOWS_STORE_AUTHOR`.
+Raise `version` in `Cargo.toml` for each release. The Store wants it to start at 1 or
+more.
