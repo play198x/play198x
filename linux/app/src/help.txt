@@ -2,7 +2,8 @@
 Do any of these:
 - Choose Open, or press Ctrl+O, then select a file.
 - Drag a file onto a Play198x window.
-- In your file manager, right-click a file and choose Open With.
+- In your file manager, double-click a file, or right-click it and choose Open With.
+Your desktop may take a Spectrum .scr file for a Windows screen saver, or a SNES .spc file for a certificate. Choose Open or drag those onto a window instead.
 Each file opens in its own window. A file’s name rarely matters, because Play198x looks at what is in the file. It only reads your files, and never changes them.
 == Pictures and animations
 - ZX Spectrum screens, often called SCREEN$ or .scr files
@@ -63,6 +64,13 @@ Many Amiga games and demos use disks with no list of files, so there is nothing 
 - Some tunes begin quietly. Watch whether the time moves.
 == Report a problem
 Tell us at github.com/play198x/play198x/issues. Say which file it was and what you saw.
+= Get a New Version
+Choose Check for Updates from the menu. If there is a newer version, open the website, download it and open the file to install it. Play198x never downloads or installs anything itself.
+== Check automatically
+The second time you open it, Play198x asks whether it may look for new versions by itself. If you say yes, it looks when it opens, at most once a week, and tells you about each new version once. To change your mind, choose Check Automatically from the menu.
+== What it sends
+It asks play198x.github.io for the newest version number. It doesn’t send which version you have, or anything about you, your computer or your files. GitHub, which runs the website, can see your internet address, as it can when you visit any page there.
+Play198x doesn’t use the internet for anything else.
 = Keyboard Shortcuts
 Space | Play or pause, or start and stop a picture’s moving colours
 Left, Right | Go back or forward one frame of an animation

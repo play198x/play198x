@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.play198x.Play198x</id>
+  <name>Play198x</name>
+  <summary>Play music and look at pictures from retro computers</summary>
+  <developer id="io.github.play198x"><name>Play198x</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <description>
+    <p>Play198x plays tunes, shows pictures and runs animations from 1980s and 1990s computers and consoles, without an emulator or a ROM.</p>
+    <ul>
+      <li>Tunes from the Amiga, Spectrum, Commodore 64, NES, SNES, Game Boy, Atari ST and Atari 8-bit computers</li>
+      <li>Pictures from the Spectrum, Commodore 64, Amiga and Atari ST</li>
+      <li>Amiga animations</li>
+      <li>Files inside ZIP and LHA archives and Amiga disk images</li>
+    </ul>
+    <p>See the shape of each channel, and mute it or play it alone. Play198x only reads your files, and never changes them.</p>
+  </description>
+  <launchable type="desktop-id">io.github.play198x.Play198x.desktop</launchable>
+  <url type="homepage">https://play198x.github.io</url>
+  <url type="bugtracker">https://github.com/play198x/play198x/issues</url>
+  <url type="vcs-browser">https://github.com/play198x/play198x</url>
+  <content_rating type="oars-1.1"/>
+</component>

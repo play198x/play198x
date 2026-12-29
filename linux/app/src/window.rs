@@ -261,6 +261,13 @@ fn header() -> adw::HeaderBar {
     help.append(Some("_About Play198x"), Some("app.about"));
     let menu = gio::Menu::new();
     menu.append(Some("_Open…"), Some("win.open"));
+    let updates = gio::Menu::new();
+    updates.append(Some("Check for _Updates"), Some("app.check-for-updates"));
+    updates.append(
+        Some("Check _Automatically"),
+        Some("app.check-automatically"),
+    );
+    menu.append_section(None, &updates);
     menu.append_section(None, &help);
     let header = adw::HeaderBar::new();
     header.pack_end(

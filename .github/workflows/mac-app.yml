@@ -8,6 +8,7 @@ on:
       - 'crates/play198x-core/**'
       - 'rust-toolchain.toml'
       - 'LICENSE'
+      - 'scripts/licences.py'
       - '.github/workflows/mac-app.yml'
   workflow_dispatch:
 

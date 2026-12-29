@@ -86,9 +86,11 @@ fi
 kill "$app"
 wait "$app" || true
 
-# Both of those files, in an archive.
+# Both of those files, in an archive. This home has no PulseAudio cookie, as in
+# a Flatpak.
+mkdir "$out/home"
 (cd "$out" && python3 -m zipfile -c both.zip click.mod flash.scr)
-target/release/play198x "$out/both.zip" >"$out/archive.log" 2>&1 &
+HOME="$out/home" target/release/play198x "$out/both.zip" >"$out/archive.log" 2>&1 &
 app=$!
 window="$(timeout 20 xdotool search --sync --onlyvisible --name 'both.zip' | head -1)"
 sleep 3

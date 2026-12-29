@@ -19,6 +19,18 @@ cargo run --release --manifest-path linux/app/Cargo.toml -- a-tune.mod
 To add it to your desktop, with its icon and file types, build it with
 `--release`, then run `linux/app/install.sh ~/.local`.
 
+`package.sh <folder>` makes a Flatpak of it, which needs `org.gnome.Platform` 51
+from Flathub, where GNOME publishes its libraries. Flatpak's rules for file types
+can't tell a Spectrum `.scr` from a Windows screen saver, or a SNES `.spc` from a
+certificate, so those two open from the app and not from the file manager.
+
+The **Linux release** workflow does the same for both kinds of processor. Run it
+from `main`. With no version it publishes nothing, and leaves the packages in the
+run's artifacts. With the version in `Cargo.toml`, it publishes a release tagged
+`linux-v0.1.0`. Then set the version in `public/linux.json` in the
+[website's repository](https://github.com/play198x/play198x.github.io), which the
+app's update check reads.
+
 `src/help.txt` is the help. `data/` holds what the desktop needs to know.
 
 ## Check the sound
