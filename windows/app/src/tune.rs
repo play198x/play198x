@@ -13,21 +13,18 @@ use crate::channels;
 use crate::details;
 use crate::paint::Paint;
 use crate::pattern;
-use crate::window::{self, File, MARGIN, symbol};
+use crate::window::{self, MARGIN, Page, Room, symbol};
 
 /// How often to bring the time up to date and look for the end of the song.
 const TICK: Duration = Duration::from_millis(50);
 /// How long the slider must rest before the tune follows it.
 const SETTLE: Duration = Duration::from_millis(120);
-pub struct Window {
+pub struct Tune {
     name: String,
     player: Rc<Player>,
     song_problem: Option<String>,
     /// Where the slider has been put, until the tune gets there.
     target: Option<f64>,
-    shows_details: bool,
-    width: f64,
-    paint: Paint,
     redraw: Invalidator,
     tick: Option<ComponentTimer>,
     settle: Option<ComponentTimer>,
@@ -44,24 +41,18 @@ pub enum Message {
     Mute(usize),
     Solo(usize),
     PlayAll,
-    Details,
-    Scheme(ColorScheme),
-    Size(WindowSize),
 }
 
-impl Component for Window {
-    type Input = File<Rc<Player>>;
+impl Component for Tune {
+    type Input = Page<Rc<Player>>;
     type Message = Message;
 
-    fn create(file: &Self::Input, _: &ComponentContext<Self>) -> Self {
+    fn create(input: &Self::Input, _: &ComponentContext<Self>) -> Self {
         Self {
-            name: file.name().to_owned(),
-            player: file.content().clone(),
+            name: input.file.name().to_owned(),
+            player: input.file.content().clone(),
             song_problem: None,
             target: None,
-            shows_details: true,
-            width: 960.0,
-            paint: Paint::new(ColorScheme::Light),
             redraw: Invalidator::new(),
             tick: None,
             settle: None,
@@ -69,12 +60,7 @@ impl Component for Window {
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
-        match message {
-            Message::Details => self.shows_details = !self.shows_details,
-            Message::Scheme(scheme) => self.paint = Paint::new(scheme),
-            Message::Size(size) => self.width = size.width,
-            message => self.change(&self.player.clone(), message, context),
-        }
+        self.change(&self.player.clone(), message, context);
         self.redraw.invalidate();
         self.tick = self
             .player
@@ -82,12 +68,10 @@ impl Component for Window {
             .then(|| context.set_timeout(TICK, Message::Tick));
     }
 
-    fn view(&self, _: &Self::Input, context: &mut ViewContext<Self>) -> View {
-        context.on_color_scheme(context.callback(Message::Scheme));
-        context.on_window_size(context.callback(Message::Size));
+    fn view(&self, input: &Self::Input, context: &mut ViewContext<Self>) -> View {
         let player = &self.player;
-        let page = self.page(player, context);
-        let details = self.shows_details.then(|| {
+        let page = self.page(player, input.room, context);
+        let details = input.room.shows_details.then(|| {
             let moment = player.moment();
             let sounding = moment
                 .channels
@@ -111,11 +95,12 @@ impl Component for Window {
                 ));
             }
         }
-        window::show(context, &self.name, page, details, keys)
+        input.space.set(Some(context.message(Message::Toggle)));
+        window::beside(page, details, keys)
     }
 }
 
-impl Window {
+impl Tune {
     fn change(&mut self, player: &Rc<Player>, message: Message, context: &ComponentContext<Self>) {
         match message {
             Message::Toggle if player.is_playing() => player.pause(),
@@ -157,7 +142,6 @@ impl Window {
             Message::Mute(channel) => player.toggle_mute(channel),
             Message::Solo(channel) => player.toggle_solo(channel),
             Message::PlayAll => player.mute(0),
-            Message::Details | Message::Scheme(_) | Message::Size(_) => {}
         }
     }
 
@@ -178,7 +162,7 @@ impl Window {
         }
     }
 
-    fn page(&self, player: &Rc<Player>, context: &mut ViewContext<Self>) -> View {
+    fn page(&self, player: &Rc<Player>, room: Room, context: &mut ViewContext<Self>) -> View {
         let mut rows = vec![GridLength::Auto];
         let mut parts = vec![KeyedView::new("top", self.top(player, context))];
         if player.about.songs.len() > 1 {
@@ -187,13 +171,13 @@ impl Window {
             rows.push(GridLength::Auto);
         }
         let is_module = player.is_module();
-        let beside = if self.shows_details {
+        let beside = if room.shows_details {
             details::WIDTH + MARGIN
         } else {
             0.0
         };
-        let per_row = channels::per_row(player, self.width - MARGIN * 2.0 - beside);
-        let (drawn, paint) = (player.clone(), self.paint.clone());
+        let per_row = channels::per_row(player, room.width - MARGIN * 2.0 - beside);
+        let (drawn, paint) = (player.clone(), Paint::new(room.is_dark));
         let strips = Grid::new().grid_row(rows.len() as i32).children((
             self.canvas(player, move |frame| {
                 channels::draw(frame, &drawn, per_row, &paint)
@@ -207,7 +191,7 @@ impl Window {
             GridLength::Star(1.0)
         });
         if is_module {
-            let (drawn, paint) = (player.clone(), self.paint.clone());
+            let (drawn, paint) = (player.clone(), Paint::new(room.is_dark));
             let grid = Border::new()
                 .automation_name("Pattern")
                 .grid_row(rows.len() as i32)
@@ -247,8 +231,6 @@ impl Window {
             .height(52.0)
             .on_click(context.message(Message::Toggle))
             .tooltip(format!("{act} (Space)"));
-        let details = window::details_button(self.shows_details, context.message(Message::Details));
-
         let time = player.time();
         let shown = self
             .target
@@ -325,7 +307,7 @@ impl Window {
             ));
         }
         Grid::new()
-            .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
+            .columns([GridLength::Auto, GridLength::Star(1.0)])
             .column_spacing(14.0)
             .children((
                 Border::new()
@@ -335,10 +317,6 @@ impl Window {
                     .grid_column(1)
                     .vertical_alignment(VerticalAlignment::Center)
                     .keyed_children(words),
-                Border::new()
-                    .grid_column(2)
-                    .vertical_alignment(VerticalAlignment::Top)
-                    .content(details),
             ))
             .into()
     }

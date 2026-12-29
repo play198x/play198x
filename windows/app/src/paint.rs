@@ -1,7 +1,6 @@
 //! Colours and type for what the app draws itself, to match WinUI's own.
 
 use windows_canvas::{Brush, ColorF, DrawContext, Result};
-use windows_reactor::ColorScheme;
 use windows_text::{TextFormat, WordWrapping};
 
 #[derive(Clone)]
@@ -14,11 +13,11 @@ pub struct Paint {
 }
 
 impl Paint {
-    pub fn new(scheme: ColorScheme) -> Self {
+    pub fn new(is_dark: bool) -> Self {
         let plain =
             |family, size| TextFormat::new(family, size).with_word_wrapping(WordWrapping::NoWrap);
         Self {
-            is_dark: matches!(scheme, ColorScheme::Dark),
+            is_dark,
             mono: plain("Consolas", 13.0),
             icons: plain("Segoe Fluent Icons", 13.0),
         }
