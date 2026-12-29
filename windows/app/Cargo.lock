@@ -375,6 +375,7 @@ dependencies = [
  "play198x-app",
  "play198x-core",
  "wasapi",
+ "windows",
  "windows-canvas",
  "windows-core",
  "windows-reactor",
@@ -578,6 +579,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa86febe1d5f623619e56067e9c6f84c368cf94f9f36df738875a0dc5affd752"
+dependencies = [
+ "windows-collections",
+ "windows-core",
+ "windows-future",
+ "windows-numerics",
+ "windows-reference",
+ "windows-time",
+]
+
+[[package]]
 name = "windows-canvas"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -632,6 +647,7 @@ checksum = "6c1de418ec955682054a08c9a2925719c76af9408397fd89fc7c2418bd3b2551"
 dependencies = [
  "windows-core",
  "windows-link",
+ "windows-threading",
 ]
 
 [[package]]

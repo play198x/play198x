@@ -18,6 +18,7 @@ play198x-app = { path = "../../crates/play198x-app" }
 play198x-core = { path = "../../crates/play198x-core", default-features = false }
 wasapi = "0.29"
 # Microsoft calls these a preview, so their minor versions can change anything.
+windows = { version = "0.101", features = ["UI_ViewManagement"] }
 windows-canvas = { version = "0.101", features = ["reactor"] }
 windows-core = "0.101"
 windows-reactor = "0.101"
