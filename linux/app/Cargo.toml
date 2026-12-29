@@ -1,0 +1,31 @@
+[package]
+name = "play198x-linux"
+description = "The native Linux app, built on GTK4"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+# GTK's bindings only build on Linux, so this stays out of the root workspace.
+[workspace]
+
+[[bin]]
+name = "play198x"
+path = "src/main.rs"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+play198x-app = { path = "../../crates/play198x-app" }
+play198x-core = { path = "../../crates/play198x-core", default-features = false }
+pulseaudio = "0.3"
+
+# The root workspace's lints, copied because this crate sits outside it.
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+unwrap_used = "deny"
+expect_used = "deny"

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Runs the app where there is no speaker or screen: PipeWire with a pretend
+# output, and a virtual display. Leaves pictures and logs in the given folder.
+#
+#   dbus-run-session -- linux/app/try.sh <folder>
+set -euo pipefail
+
+out="$1"
+mkdir -p "$out"
+cd "$(dirname "${BASH_SOURCE[0]}")"
+XDG_RUNTIME_DIR="$(mktemp -d)"
+export XDG_RUNTIME_DIR
+chmod 700 "$XDG_RUNTIME_DIR"
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+
+pipewire >"$out/pipewire.log" 2>&1 &
+sleep 1
+wireplumber >"$out/wireplumber.log" 2>&1 &
+pipewire-pulse >"$out/pipewire-pulse.log" 2>&1 &
+for _ in {1..30}; do
+  pactl info >/dev/null 2>&1 && break
+  sleep 0.5
+done
+pactl load-module module-null-sink sink_name=pretend
+pactl set-default-sink pretend
+pactl info | tee "$out/server.txt"
+
+target/release/examples/delay pretend.monitor 25 | tee "$out/delay.txt"
+
+export DISPLAY=:97 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
+Xvfb "$DISPLAY" -screen 0 900x800x24 >"$out/xvfb.log" 2>&1 &
+sleep 2
+target/release/play198x >"$out/app.log" 2>&1 &
+app=$!
+window="$(timeout 20 xdotool search --sync --onlyvisible --name 'Sync check' | head -1)"
+sleep 2
+import -window root "$out/opened.png"
+xdotool windowfocus "$window" || true
+xdotool key space
+sleep 4
+for shot in 1 2 3 4 5 6; do
+  import -window root "$out/playing-$shot.png"
+  sleep 0.17
+done
+xdotool key space
+sleep 1
+import -window root "$out/paused.png"
+xdotool key space
+sleep 1
+pactl list sink-inputs >"$out/streams.txt"
+kill -0 "$app"
+cat "$out/app.log"
+grep -q 'Corked: no' "$out/streams.txt"
