@@ -1,0 +1,54 @@
+name: Linux app
+
+on:
+  pull_request:
+    paths:
+      - 'linux/app/**'
+      - 'crates/play198x-app/**'
+      - 'crates/play198x-core/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/linux-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install GTK, a sound server and a screen to draw on
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libgtk-4-dev libadwaita-1-dev \
+            pipewire pipewire-pulse wireplumber pulseaudio-utils \
+            xvfb xdotool imagemagick dbus-daemon adwaita-icon-theme fonts-cantarell libgl1-mesa-dri
+      - name: Install Rust from the repository pin
+        run: rustup show
+      - name: Format, lint and test
+        run: |
+          cargo fmt --check --manifest-path linux/app/Cargo.toml
+          cargo clippy --locked --manifest-path linux/app/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path linux/app/Cargo.toml
+      - name: Build
+        run: cargo build --release --locked --manifest-path linux/app/Cargo.toml --bins --examples
+      - name: Play through a sound server and measure the delay
+        run: dbus-run-session -- linux/app/try.sh "$RUNNER_TEMP/seen"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: seen-${{ matrix.os }}
+          path: ${{ runner.temp }}/seen
+          if-no-files-found: ignore
+      - name: Keep the app, for trying on a real computer
+        uses: actions/upload-artifact@v7
+        with:
+          name: play198x-${{ matrix.os }}
+          path: linux/app/target/release/play198x
