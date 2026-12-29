@@ -4,3 +4,4 @@
 flowboxchild { padding: 0; }
 .samples row { padding: 2px 10px; }
 .samples row.sounding { background: alpha(@accent_bg_color, 0.3); }
+.swatch { border-radius: 4px; }

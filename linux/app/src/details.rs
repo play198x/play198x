@@ -1,4 +1,4 @@
-//! What the file says about itself, beside the tune.
+//! What the file says about itself, beside the tune or picture.
 
 use std::cell::Cell;
 
@@ -6,6 +6,8 @@ use adw::prelude::*;
 use gtk::glib;
 use play198x_linux::names;
 use play198x_linux::player::Player;
+
+use crate::canvas::Shape;
 
 pub struct Details {
     pub widget: gtk::Widget,
@@ -38,14 +40,7 @@ impl Details {
             facts.add(&row("Patterns", &about.patterns.to_string()));
         }
 
-        let content = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(12)
-            .margin_bottom(18)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
+        let (widget, content) = panel();
         content.append(&facts);
         let samples = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -70,11 +65,6 @@ impl Details {
             group.add(&samples);
             content.append(&group);
         }
-        let widget = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&content)
-            .build()
-            .upcast();
         let details = Self {
             widget,
             length,
@@ -110,6 +100,93 @@ impl Details {
             }
         }
     }
+}
+
+/// A picture's details, with its colours below.
+pub fn picture(facts: &[(&str, String)], note: Option<&str>, palette: &[[u8; 3]]) -> gtk::Widget {
+    let group = adw::PreferencesGroup::builder().title("Details").build();
+    for (title, value) in facts {
+        group.add(&row(title, value));
+    }
+    let (widget, content) = panel();
+    content.append(&group);
+    if let Some(note) = note {
+        let label = gtk::Label::builder()
+            .label(note)
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["dim-label", "caption"])
+            .build();
+        content.append(&label);
+    }
+    // Eight to a row puts each bright Spectrum colour under its normal one.
+    let grid = gtk::Grid::builder()
+        .column_spacing(4)
+        .row_spacing(4)
+        .column_homogeneous(true)
+        .build();
+    for (index, colour) in palette.iter().enumerate() {
+        grid.attach(
+            &swatch(index, *colour),
+            index as i32 % 8,
+            index as i32 / 8,
+            1,
+            1,
+        );
+    }
+    let group = adw::PreferencesGroup::builder().title("Palette").build();
+    group.add(&grid);
+    content.append(&group);
+    widget
+}
+
+/// What every kind of picture has.
+pub fn shape(shape: Shape, colours: usize) -> Vec<(&'static str, String)> {
+    let ((width, height), (wide, tall)) = (shape.size, shape.aspect);
+    let mut facts = vec![("Size", format!("{width} × {height}"))];
+    if wide != tall {
+        let name = if wide > tall { "Wide" } else { "Tall" };
+        facts.push(("Pixels", format!("{name} ({wide}:{tall})")));
+    }
+    facts.push(("Palette", format!("{colours} colours")));
+    facts
+}
+
+fn swatch(index: usize, [red, green, blue]: [u8; 3]) -> gtk::DrawingArea {
+    let name = format!("Colour {index}: #{red:02X}{green:02X}{blue:02X}");
+    let swatch = gtk::DrawingArea::builder()
+        .content_height(22)
+        .hexpand(true)
+        .tooltip_text(&name)
+        .css_classes(["swatch"])
+        .overflow(gtk::Overflow::Hidden)
+        .accessible_role(gtk::AccessibleRole::Img)
+        .build();
+    swatch.update_property(&[gtk::accessible::Property::Label(&name)]);
+    swatch.set_draw_func(move |_, cairo, _, _| {
+        let [red, green, blue] = [red, green, blue].map(|it| f64::from(it) / 255.0);
+        cairo.set_source_rgb(red, green, blue);
+        // Cairo keeps any error to itself, and there is nothing to do about one.
+        let _ = cairo.paint();
+    });
+    swatch
+}
+
+/// A panel that scrolls, and the box to fill it with.
+fn panel() -> (gtk::Widget, gtk::Box) {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(12)
+        .margin_bottom(18)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let widget = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&content)
+        .build();
+    (widget.upcast(), content)
 }
 
 fn row(title: &str, value: &str) -> adw::ActionRow {

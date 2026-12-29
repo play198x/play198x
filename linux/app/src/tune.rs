@@ -5,12 +5,13 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 use play198x_core::probe::Format;
 use play198x_linux::names::clock;
 use play198x_linux::player::Player;
 
 use crate::details::Details;
+use crate::keys;
 use crate::pattern::{GAP, GUTTER, Pattern};
 use crate::strip::Strip;
 
@@ -257,30 +258,15 @@ impl Page {
             self,
             move |_| page.toggle()
         ));
-        // So the space bar plays as soon as the window opens.
-        self.play.connect_map(|play| {
-            play.grab_focus();
-        });
-        // And wherever else the focus is, unless something there uses it.
-        let keys = gtk::ShortcutController::new();
-        keys.set_scope(gtk::ShortcutScope::Managed);
-        keys.add_shortcut(gtk::Shortcut::new(
-            Some(gtk::KeyvalTrigger::new(
-                gdk::Key::space,
-                gdk::ModifierType::empty(),
-            )),
-            Some(gtk::CallbackAction::new(glib::clone!(
+        keys::take_focus(&self.play);
+        keys::space(
+            &self.content,
+            glib::clone!(
                 #[weak(rename_to = page)]
                 self,
-                #[upgrade_or]
-                glib::Propagation::Proceed,
-                move |_, _| {
-                    page.toggle();
-                    glib::Propagation::Stop
-                }
-            ))),
-        ));
-        self.content.add_controller(keys);
+                move || page.toggle()
+            ),
+        );
 
         for (action, step) in [(&self.previous, -1), (&self.next, 1)] {
             action.connect_activate(glib::clone!(

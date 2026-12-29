@@ -61,3 +61,20 @@ pactl list sink-inputs >"$out/streams.txt"
 kill -0 "$app"
 cat "$out/app.log"
 grep -q 'Corked: no' "$out/streams.txt"
+kill "$app"
+wait "$app" || true
+
+# A Spectrum screen where every cell flashes, which it does by itself.
+{ head -c 6144 /dev/zero; head -c 768 /dev/zero | tr '\0' '\226'; } >"$out/flash.scr"
+target/release/play198x "$out/flash.scr" >"$out/flash.log" 2>&1 &
+app=$!
+timeout 20 xdotool search --sync --onlyvisible --name 'flash.scr' >/dev/null
+sleep 2
+import -window root "$out/flash-1.png"
+for _ in {1..20}; do
+  import -window root "$out/flash-2.png"
+  cmp -s <(convert "$out/flash-1.png" rgb:-) <(convert "$out/flash-2.png" rgb:-) || break
+  sleep 0.1
+done
+kill -0 "$app"
+! cmp -s <(convert "$out/flash-1.png" rgb:-) <(convert "$out/flash-2.png" rgb:-)
