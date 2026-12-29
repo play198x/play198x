@@ -30,17 +30,18 @@ target/release/examples/delay pretend.monitor 25 | tee "$out/delay.txt"
 export DISPLAY=:97 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
 Xvfb "$DISPLAY" -screen 0 900x800x24 >"$out/xvfb.log" 2>&1 &
 sleep 2
-target/release/play198x >"$out/app.log" 2>&1 &
+target/release/examples/click "$out/click.mod"
+target/release/play198x "$out/click.mod" >"$out/app.log" 2>&1 &
 app=$!
-window="$(timeout 20 xdotool search --sync --onlyvisible --name 'Sync check' | head -1)"
+window="$(timeout 20 xdotool search --sync --onlyvisible --name 'click.mod' | head -1)"
 sleep 2
 import -window root "$out/opened.png"
 xdotool windowfocus "$window" || true
 xdotool key space
 sleep 4
-for shot in 1 2 3 4 5 6; do
+for shot in 1 2 3; do
   import -window root "$out/playing-$shot.png"
-  sleep 0.17
+  sleep 0.5
 done
 xdotool key space
 sleep 1

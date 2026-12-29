@@ -1,5 +1,6 @@
 //! Plays one tune through PulseAudio, or PipeWire standing in for it.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -25,6 +26,7 @@ pub struct Sound {
     stream: PlaybackStream,
     /// Frames handed to the server so far.
     rendered: Arc<AtomicU64>,
+    is_paused: Cell<bool>,
 }
 
 /// Where the server said the speaker was, and when.
@@ -88,15 +90,23 @@ impl Sound {
         let stream = client
             .create_playback_stream(params, render.as_playback_source())
             .await?;
-        Ok(Self { stream, rendered })
+        Ok(Self {
+            stream,
+            rendered,
+            is_paused: Cell::new(true),
+        })
     }
 
     pub async fn play(&self) -> Result<(), ClientError> {
-        self.stream.uncork().await
+        self.stream.uncork().await?;
+        self.is_paused.set(false);
+        Ok(())
     }
 
     pub async fn pause(&self) -> Result<(), ClientError> {
-        self.stream.cork().await
+        self.stream.cork().await?;
+        self.is_paused.set(true);
+        Ok(())
     }
 
     /// Ask the server where the speaker has got to.
@@ -108,7 +118,7 @@ impl Sound {
         let frame_bytes = FRAME_BYTES as i64;
         Ok(Reading {
             at,
-            playing: reply.playing,
+            playing: reply.playing && !self.is_paused.get(),
             heard: reply.read_offset / frame_bytes - frames(device) as i64,
             waiting: time(
                 (reply.write_offset - reply.read_offset).max(0) as u64 / FRAME_BYTES as u64,
