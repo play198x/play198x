@@ -14,7 +14,11 @@ chmod 700 "$XDG_RUNTIME_DIR"
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 
 pipewire >"$out/pipewire.log" 2>&1 &
-sleep 1
+# The others give up if this isn't there yet.
+for _ in {1..60}; do
+  [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && break
+  sleep 0.5
+done
 wireplumber >"$out/wireplumber.log" 2>&1 &
 pipewire-pulse >"$out/pipewire-pulse.log" 2>&1 &
 for _ in {1..30}; do
@@ -22,7 +26,12 @@ for _ in {1..30}; do
   sleep 0.5
 done
 pactl load-module module-null-sink sink_name=pretend
-pactl set-default-sink pretend
+# WirePlumber keeps the default, and may still be starting.
+for _ in {1..60}; do
+  pactl set-default-sink pretend 2>/dev/null && break
+  sleep 0.5
+done
+[ "$(pactl get-default-sink)" = pretend ]
 pactl info | tee "$out/server.txt"
 
 target/release/examples/delay pretend.monitor 25 | tee "$out/delay.txt"
