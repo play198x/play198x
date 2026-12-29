@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The kinds of file that Linux doesn't know, or takes for something else. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- Windows screen savers and certificates share these two names, so the
+       contents decide. A Spectrum screen has nothing to go by except that it
+       isn't a program. -->
+  <mime-type type="image/x-play198x-spectrum-scr">
+    <comment>ZX Spectrum screen</comment>
+    <glob pattern="*.scr"/>
+    <glob pattern="*.zxscr"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-spc">
+    <comment>SNES tune</comment>
+    <magic priority="80"><match type="string" offset="0" value="SNES-SPC700 Sound File Data"/></magic>
+    <glob pattern="*.spc"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-sap">
+    <comment>Atari 8-bit tune</comment>
+    <magic priority="80"><match type="string" offset="0" value="SAP\r\n"/></magic>
+    <glob pattern="*.sap"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-nsf">
+    <comment>NES tune</comment>
+    <magic priority="80"><match type="string" offset="0" value="NESM\x1a"/></magic>
+    <glob pattern="*.nsf"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-gbs">
+    <comment>Game Boy tune</comment>
+    <magic priority="80"><match type="string" offset="0" value="GBS\x01"/></magic>
+    <glob pattern="*.gbs"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-ay">
+    <comment>ZX Spectrum tune</comment>
+    <magic priority="80"><match type="string" offset="0" value="ZXAYEMUL"/></magic>
+    <glob pattern="*.ay"/>
+  </mime-type>
+  <mime-type type="audio/x-play198x-ym">
+    <comment>YM tune</comment>
+    <glob pattern="*.ym"/>
+  </mime-type>
+  <mime-type type="video/x-play198x-anim">
+    <comment>Amiga animation</comment>
+    <magic priority="80">
+      <match type="string" offset="0" value="FORM"><match type="string" offset="8" value="ANIM"/></match>
+    </magic>
+    <glob pattern="*.anim"/>
+  </mime-type>
+  <mime-type type="image/x-play198x-degas">
+    <comment>Atari ST DEGAS picture</comment>
+    <glob pattern="*.pi1"/>
+    <glob pattern="*.pi2"/>
+    <glob pattern="*.pi3"/>
+    <glob pattern="*.pc1"/>
+    <glob pattern="*.pc2"/>
+    <glob pattern="*.pc3"/>
+  </mime-type>
+  <mime-type type="image/x-play198x-neochrome">
+    <comment>Atari ST NEOchrome picture</comment>
+    <glob pattern="*.neo"/>
+  </mime-type>
+  <mime-type type="image/x-play198x-koala">
+    <comment>Commodore 64 picture</comment>
+    <glob pattern="*.koa"/>
+    <glob pattern="*.kla"/>
+  </mime-type>
+  <!-- The Amiga put the kind of file first. -->
+  <mime-type type="audio/x-mod">
+    <glob pattern="mod.*"/>
+  </mime-type>
+</mime-info>

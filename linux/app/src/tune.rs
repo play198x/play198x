@@ -11,9 +11,9 @@ use play198x_linux::names::clock;
 use play198x_linux::player::Player;
 
 use crate::details::Details;
-use crate::keys;
 use crate::pattern::{GAP, GUTTER, Pattern};
 use crate::strip::Strip;
+use crate::{keys, media};
 
 /// How long the slider must rest before the tune follows it.
 const SETTLE: Duration = Duration::from_millis(120);
@@ -38,6 +38,7 @@ struct Page {
     strips: RefCell<Vec<Strip>>,
     pattern: RefCell<Option<Pattern>>,
     details: Details,
+    title: String,
     content: gtk::Box,
     is_ticking: Cell<bool>,
     /// Where the slider has been put, until the tune gets there.
@@ -135,6 +136,7 @@ pub fn page(
         strips: RefCell::default(),
         pattern: RefCell::default(),
         details,
+        title: title.to_owned(),
         content: gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -321,12 +323,18 @@ impl Page {
                 player.pause().await;
             } else {
                 page.song_problem.replace(None);
+                media::follow(page.for_media());
                 let starting = player.play();
                 page.tick();
                 starting.await;
             }
             page.show();
         });
+    }
+
+    fn for_media(self: &Rc<Self>) -> Weak<dyn media::Tune> {
+        let page: Weak<Self> = Rc::downgrade(self);
+        page
     }
 
     fn choose(self: &Rc<Self>, index: usize) {
@@ -390,6 +398,7 @@ impl Page {
             if let Some(seconds) = page.target.take() {
                 let seconds = Duration::try_from_secs_f64(seconds).unwrap_or_default();
                 page.player().seek(seconds);
+                media::moved(seconds);
             }
             page.show();
         });
@@ -466,12 +475,58 @@ impl Page {
     }
 }
 
+impl media::Tune for Page {
+    fn player(&self) -> Rc<Player> {
+        self.player.borrow().clone()
+    }
+
+    fn title(&self) -> String {
+        let player = self.player();
+        let songs = &player.about.songs;
+        match songs.get(player.index) {
+            Some(name) if !name.is_empty() => name.clone(),
+            Some(_) if songs.len() > 1 => format!("{}, song {}", self.title, player.index + 1),
+            _ => self.title.clone(),
+        }
+    }
+
+    fn play(self: Rc<Self>, play: bool) {
+        if self.player().is_playing() != play {
+            self.toggle();
+        }
+    }
+
+    fn stop(self: Rc<Self>) {
+        self.open_song(self.player().index, false);
+    }
+
+    fn step(self: Rc<Self>, songs: isize) {
+        let player = self.player();
+        let index = player.index.saturating_add_signed(songs);
+        if index < player.about.songs.len() {
+            self.choose(index);
+        }
+    }
+
+    fn go_to(&self, time: Duration) {
+        self.player().seek(time);
+        self.show();
+    }
+
+    fn raise(&self) {
+        if let Some(window) = self.content.root().and_downcast::<gtk::Window>() {
+            window.present();
+        }
+    }
+}
+
 /// Look after the sound until the tune is put away.
 fn watch(page: &Rc<Page>) {
     // What is on screen owns the page, and gives it up when it goes.
     let kept = RefCell::new(Some(page.clone()));
     page.content.connect_unrealize(move |_| {
         if let Some(page) = kept.take() {
+            media::leave(&page.for_media());
             glib::spawn_future_local(async move { page.player().pause().await });
         }
     });
@@ -483,6 +538,9 @@ fn watch(page: &Rc<Page>) {
                 return;
             };
             let player = page.player();
+            if look % ASK == 0 {
+                media::update();
+            }
             if !player.is_playing() {
                 continue;
             }

@@ -1,12 +1,15 @@
 //! One window for each file the reader opens.
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use play198x_app::open::{Opened, open as open_bytes};
 use play198x_linux::player::Player;
 use play198x_linux::sound::SAMPLE_RATE;
 
 use crate::{archive, details, film, picture, tune};
+
+/// The title of a window with no file in it yet.
+const EMPTY: &str = "Play198x";
 
 /// A window that asks for a file.
 pub fn empty(app: &adw::Application) {
@@ -25,13 +28,28 @@ pub fn empty(app: &adw::Application) {
         .child(&button)
         .build();
     let window = window(app);
-    window.set_title(Some("Play198x"));
-    window.set_content(Some(&view(&adw::HeaderBar::new(), &page)));
+    window.set_title(Some(EMPTY));
+    window.set_content(Some(&view(&header(), &page)));
     window.present();
 }
 
+/// Open each file in a window of its own, starting with `window` if that is
+/// still empty.
+pub fn open_all(
+    app: &adw::Application,
+    files: impl IntoIterator<Item = gio::File>,
+    window: Option<gtk::Window>,
+) {
+    let mut reuse = window
+        .filter(|it| it.title().as_deref() == Some(EMPTY))
+        .and_downcast::<adw::ApplicationWindow>();
+    for file in files {
+        open(app, file, reuse.take());
+    }
+}
+
 /// Open `file` in a window of its own, or in `reuse` if that is still empty.
-pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::ApplicationWindow>) {
+fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::ApplicationWindow>) {
     let app = app.clone();
     // So the app doesn't leave while it is still reading its only file.
     let hold = app.hold();
@@ -40,8 +58,12 @@ pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::Applicat
             || "this file".to_owned(),
             |it| it.to_string_lossy().into_owned(),
         );
+        if let Some(window) = &reuse {
+            window.set_title(Some(&name));
+        }
         let opened = match file.load_contents_future().await {
             Ok((bytes, _)) => {
+                gtk::RecentManager::default().add_item(&file.uri());
                 // An animation takes a moment, because every frame is checked.
                 let name = name.clone();
                 gio::spawn_blocking(move || open_bytes(bytes.to_vec(), &name, SAMPLE_RATE))
@@ -50,10 +72,14 @@ pub fn open(app: &adw::Application, file: gio::File, reuse: Option<adw::Applicat
             }
             Err(error) => Err(error.message().to_owned()),
         };
+        let is_new = reuse.is_none();
         let window = reuse.unwrap_or_else(|| window(&app));
         window.set_title(Some(&name));
         fill(&window, &name, opened);
-        window.present();
+        // One that is already there may be behind another on purpose.
+        if is_new {
+            window.present();
+        }
         drop(hold);
     });
 }
@@ -63,7 +89,7 @@ pub const WENT_WRONG: &str = "Something went wrong inside Play198x.";
 
 fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, String>) {
     clear(window);
-    let header = adw::HeaderBar::new();
+    let header = header();
     header.pack_start(
         &gtk::Button::builder()
             .label("Open…")
@@ -111,6 +137,8 @@ fn fill(window: &adw::ApplicationWindow, name: &str, opened: Result<Opened, Stri
             file(window, name, opened, true)
         }
     };
+    // Or it hands the focus to its first button once the old page has gone.
+    gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
     window.set_content(Some(&view(&header, &content)));
 }
 
@@ -225,6 +253,40 @@ fn collapsing(split: &adw::OverlaySplitView, room: f64) -> gtk::Widget {
     bin.upcast()
 }
 
+/// A header with the app's menu in it.
+fn header() -> adw::HeaderBar {
+    let help = gio::Menu::new();
+    help.append(Some("_Keyboard Shortcuts"), Some("app.shortcuts"));
+    help.append(Some("_Help"), Some("app.help"));
+    help.append(Some("_About Play198x"), Some("app.about"));
+    let menu = gio::Menu::new();
+    menu.append(Some("_Open…"), Some("win.open"));
+    menu.append_section(None, &help);
+    let header = adw::HeaderBar::new();
+    header.pack_end(
+        &gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Main Menu")
+            .primary(true)
+            .menu_model(&menu)
+            .build(),
+    );
+    header
+}
+
+pub fn about(app: &adw::Application) {
+    adw::AboutDialog::builder()
+        .application_name("Play198x")
+        .application_icon("io.github.play198x.Play198x")
+        .version(env!("CARGO_PKG_VERSION"))
+        .comments("Plays and shows music, pictures and animations from 1980s and 1990s computers.")
+        .website("https://play198x.github.io")
+        .issue_url("https://github.com/play198x/play198x/issues")
+        .license_type(gtk::License::Gpl20)
+        .build()
+        .present(app.active_window().as_ref());
+}
+
 fn view(header: &adw::HeaderBar, content: &impl IsA<gtk::Widget>) -> adw::ToolbarView {
     let view = adw::ToolbarView::builder().content(content).build();
     view.add_top_bar(header);
@@ -251,15 +313,28 @@ fn window(app: &adw::Application) -> adw::ApplicationWindow {
                 let dialog = gtk::FileDialog::builder().title("Open a File").build();
                 // The only error is that the reader changed their mind.
                 if let Ok(files) = dialog.open_multiple_future(Some(&window)).await {
-                    let mut reuse =
-                        (window.title().as_deref() == Some("Play198x")).then_some(window);
-                    for file in files.iter::<gio::File>().flatten() {
-                        open(&app, file, reuse.take());
-                    }
+                    let files: Vec<_> = files.iter().flatten().collect();
+                    open_all(&app, files, Some(window.upcast()));
                 }
             });
         }
     ));
     window.add_action(&open_action);
+
+    let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    drop.connect_drop(glib::clone!(
+        #[weak]
+        app,
+        #[weak]
+        window,
+        #[upgrade_or]
+        false,
+        move |_, files, _, _| {
+            let files = files.get::<gdk::FileList>().map(|it| it.files());
+            open_all(&app, files.unwrap_or_default(), Some(window.upcast()));
+            true
+        }
+    ));
+    window.add_controller(drop);
     window
 }

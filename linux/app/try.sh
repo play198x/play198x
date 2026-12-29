@@ -77,7 +77,10 @@ for _ in {1..20}; do
   sleep 0.1
 done
 kill -0 "$app"
-! cmp -s <(convert "$out/flash-1.png" rgb:-) <(convert "$out/flash-2.png" rgb:-)
+if cmp -s <(convert "$out/flash-1.png" rgb:-) <(convert "$out/flash-2.png" rgb:-); then
+  echo "The Spectrum screen did not flash."
+  exit 1
+fi
 kill "$app"
 wait "$app" || true
 
@@ -94,3 +97,26 @@ import -window root "$out/archive.png"
 pactl list sink-inputs >"$out/archive-streams.txt"
 kill -0 "$app"
 grep -q 'Corked: no' "$out/archive-streams.txt"
+
+# The desktop's media controls can see it and pause it.
+media() {
+  gdbus call --session --dest org.mpris.MediaPlayer2.io.github.play198x.Play198x \
+    --object-path /org/mpris/MediaPlayer2 --method "$@"
+}
+status() {
+  media org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player PlaybackStatus
+}
+status | grep Playing
+media org.mpris.MediaPlayer2.Player.Pause
+sleep 1
+status | grep Paused
+
+# Linux knows the files it opens, but a Windows screen saver is still one.
+./install.sh "$out/installed"
+desktop-file-validate "$out"/installed/share/applications/*.desktop
+printf 'MZ%0100d' 0 >"$out/windows.scr"
+type_of() {
+  XDG_DATA_HOME="$out/installed/share" gio info -a standard::content-type "$1"
+}
+type_of "$out/flash.scr" | grep spectrum-scr
+type_of "$out/windows.scr" | grep -v spectrum-scr | grep 'content-type: application/'
