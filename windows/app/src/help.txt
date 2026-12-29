@@ -1,0 +1,82 @@
+= Open Files
+Do any of these:
+- Choose Open, or press Ctrl+O, then select a file.
+- Drag a file onto a Play198x window.
+- In File Explorer, right-click a file and choose Open with.
+Windows runs .scr files as screen savers, so never double-click a Spectrum screen with that name. Choose Open or drag it onto a window instead.
+Each file opens in its own window. A file’s name rarely matters, because Play198x looks at what is in the file. It only reads your files, and never changes them.
+== Pictures and animations
+- ZX Spectrum screens, often called SCREEN$ or .scr files
+- Commodore 64 pictures from Koala Painter and Art Studio
+- Amiga ILBM pictures, often called IFF files, and animations
+- Atari ST pictures from DEGAS, DEGAS Elite and NEOchrome
+== Tunes
+- Four-channel ProTracker modules, usually called MODs
+- ZX Spectrum .ay tunes
+- Most Commodore 64 .sid tunes
+- Most NES .nsf tunes
+- Game Boy and Game Boy Color .gbs tunes
+- SNES .spc tunes
+- Atari 8-bit .sap tunes
+- YM tunes (.ym), most of them from the Atari ST
+== Archives and Amiga disks
+Play198x looks inside ZIP archives, LHA archives and Amiga disk images (.adf). For a ZIP, choose Open or drag it onto a window, because File Explorer has its own way of opening those. A list shows what’s inside, by folder. Select a file to see or play it, or use the Up and Down arrow keys to go through them. Files it can’t open are dimmed. If there’s only one file inside, it opens straight away.
+= Play a Tune
+A file opens paused. Click the Play button or press Space to start it, and again to pause it. Your keyboard’s media keys work too, once a tune has started.
+Only one tune plays at a time. Starting a second tune pauses the first, and each keeps its place.
+== Choose a song
+Some files hold several songs, such as the title music and the music for each level. Choose one from the menu under the title, or press Ctrl+Left and Ctrl+Right to go through them.
+== Go to another part of the tune
+In a module or YM tune, drag the slider under the title. The other kinds have no slider. Each one is a small program, so the only way to reach a later part is to play up to it.
+== Listen to one channel
+Each channel has its own box, showing the shape of its sound. Click a box to mute that channel, and click again to bring it back. Right-click to hear that channel alone.
+Some tunes use a second sound chip. L1 to L4 are for the left speaker, and R1 to R4 for the right.
+== Read the pattern
+A module is a list of short patterns, played in order, with 64 rows each. The row you’re hearing is highlighted. Each channel has a column, read like this:
+C-2 | The note and its octave. C#2 is the next note up.
+01 | The number of the sample that plays it.
+A0F | An effect, such as a slide or a change of volume, in hexadecimal.
+··· | Nothing new. A note already sounding carries on.
+= Look at a Picture
+Make the window bigger to make the picture bigger. It grows in whole steps, so every pixel stays sharp and the same size. In a window too small for the picture, it shrinks to fit.
+== Colours that move
+Some pictures have a button below them that sets their colours moving. Click it, or press Space, to start and stop.
+Flash | A Spectrum screen can ask for parts of the picture to swap their two colours. This starts by itself, unless animation effects are turned off in Windows’ settings.
+Cycle Colours | An Amiga or Atari ST picture can pass its colours round in a loop, so that water flows or lights chase. This waits for you to start it, because some paint programs switched it on in pictures that were never meant to move.
+= Play an Animation
+An animation opens on its first frame. Press Space to play or pause it. Drag the slider to any frame, or press the Left and Right arrow keys to go back or forward one at a time.
+An animation starts again when it ends. Click the loop button to stop on the last frame instead.
+Many files say how fast to play. Others don’t, because whoever made the animation set the speed when they played it. Those start at 15 frames a second. Choose another speed from the menu until it looks right.
+= If Something Won’t Open or Play
+When Play198x can’t open a file, its window says why.
+== Tunes
+Most tunes from games are small programs, and Play198x runs them without the rest of the computer. A few need more than that:
+- Some Commodore 64 tunes take over the whole machine, use its built-in ROM or need more than one sound chip. Try them in a Commodore 64 emulator.
+- Some NES games had an extra sound chip in the cartridge or disk drive. Play198x can’t play those yet.
+- A few files that end in .ym hold recorded samples, which Play198x can’t play. Tunes saved as YM2 play without their drums, because the drums aren’t in the file.
+If a file holds several songs, another one may still play.
+== Pictures and disks
+Spectrum screens and some Commodore 64 pictures carry nothing to say what they are, so Play198x goes by the file’s size. A different file of exactly the same size opens as a picture that makes no sense.
+Many Amiga games and demos use disks with no list of files, so there is nothing to show.
+== You can’t hear anything
+- Check that the button at the top of the window shows Pause.
+- Check the volume, and which output Windows is using.
+- Some tunes begin quietly. Watch whether the time moves.
+== Report a problem
+Tell us at github.com/play198x/play198x/issues. Say which file it was and what you saw.
+= Keyboard Shortcuts
+Space | Play or pause, or start and stop a picture’s moving colours
+Left, Right | Go back or forward one frame of an animation
+Ctrl+Left, Ctrl+Right | Go to the previous or next song in a file
+Up, Down | Go through the files in an archive
+F9 | Show or hide the details
+Ctrl+O | Open a file
+Ctrl+W | Close the window
+F1 | Open this help
+Ctrl+/ | Show these shortcuts
+= About Play198x
+Version {version}
+Play198x plays and shows music, pictures and animations from 1980s and 1990s computers. It never changes your files, and it doesn’t use the internet.
+https://play198x.github.io
+Play198x is free software, under version 2 of the GNU General Public License or any later version. Its source code is here:
+https://github.com/play198x/play198x

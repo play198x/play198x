@@ -2,3 +2,4 @@
 
 pub mod player;
 pub mod sound;
+pub mod win32;

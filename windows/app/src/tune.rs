@@ -1,6 +1,7 @@
 //! A tune's window: its controls, its channels and its pattern.
 
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use play198x_app::names::clock;
@@ -11,6 +12,7 @@ use windows_reactor::*;
 
 use crate::channels;
 use crate::details;
+use crate::media;
 use crate::paint::Paint;
 use crate::pattern;
 use crate::window::{self, MARGIN, Page, Room, symbol};
@@ -20,6 +22,8 @@ const TICK: Duration = Duration::from_millis(50);
 /// How long the slider must rest before the tune follows it.
 const SETTLE: Duration = Duration::from_millis(120);
 pub struct Tune {
+    /// Tells the pages apart.
+    page: usize,
     name: String,
     player: Rc<Player>,
     song_problem: Option<String>,
@@ -41,6 +45,15 @@ pub enum Message {
     Mute(usize),
     Solo(usize),
     PlayAll,
+    /// From the keyboard's media keys.
+    Play(bool),
+}
+
+/// Also when another file takes this one's place.
+impl Drop for Tune {
+    fn drop(&mut self) {
+        media::leave(self.page);
+    }
 }
 
 impl Component for Tune {
@@ -48,7 +61,9 @@ impl Component for Tune {
     type Message = Message;
 
     fn create(input: &Self::Input, _: &ComponentContext<Self>) -> Self {
+        static PAGES: AtomicUsize = AtomicUsize::new(0);
         Self {
+            page: PAGES.fetch_add(1, Ordering::Relaxed),
             name: input.file.name().to_owned(),
             player: input.file.content().clone(),
             song_problem: None,
@@ -60,7 +75,14 @@ impl Component for Tune {
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
+        let (index, was_playing) = (self.player.index, self.player.is_playing());
         self.change(&self.player.clone(), message, context);
+        if self.player.is_playing() && (!was_playing || self.player.index != index) {
+            let to = context.completion();
+            media::follow(self.page, &to, self.title(), &self.player);
+        } else {
+            media::update(self.player.index != index);
+        }
         self.redraw.invalidate();
         self.tick = self
             .player
@@ -104,7 +126,9 @@ impl Tune {
     fn change(&mut self, player: &Rc<Player>, message: Message, context: &ComponentContext<Self>) {
         match message {
             Message::Toggle if player.is_playing() => player.pause(),
-            Message::Toggle => {
+            Message::Play(false) => player.pause(),
+            Message::Play(true) if player.is_playing() => {}
+            Message::Toggle | Message::Play(true) => {
                 self.song_problem = None;
                 player.play();
             }
@@ -207,17 +231,21 @@ impl Tune {
             .into()
     }
 
-    /// Play, the title and the time.
-    fn top(&self, player: &Rc<Player>, context: &mut ViewContext<Self>) -> View {
-        let about = &player.about;
+    fn title(&self) -> &str {
+        let about = &self.player.about;
         // The names in an `.ay` file belong to its songs, not to the whole file,
         // so the song menu shows them when there are several.
-        let names_songs = player.format == Format::Ay && about.songs.len() > 1;
-        let title = if about.title.is_empty() || names_songs {
+        let names_songs = self.player.format == Format::Ay && about.songs.len() > 1;
+        if about.title.is_empty() || names_songs {
             &self.name
         } else {
             &about.title
-        };
+        }
+    }
+
+    /// Play, the title and the time.
+    fn top(&self, player: &Rc<Player>, context: &mut ViewContext<Self>) -> View {
+        let about = &player.about;
         let (icon, act) = if player.is_playing() {
             ("\u{E769}", "Pause")
         } else {
@@ -272,7 +300,7 @@ impl Tune {
             KeyedView::new(
                 "title",
                 TextBlock::new()
-                    .text(title)
+                    .text(self.title())
                     .font_size(22.0)
                     .font_weight(FontWeight::SEMI_BOLD)
                     .text_trimming(TextTrimming::CharacterEllipsis),

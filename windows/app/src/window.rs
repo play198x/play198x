@@ -8,11 +8,25 @@ use play198x_app::click;
 use play198x_app::open::{Opened, open};
 use play198x_windows::player::Player;
 use play198x_windows::sound::SAMPLE_RATE;
+use play198x_windows::win32;
 use windows_reactor::*;
 
-use crate::{archive, details, film, picture, tune};
+use crate::{archive, details, film, help, inbox, picture, tune};
 
 pub const MARGIN: f64 = 16.0;
+
+/// Behind the row that is selected in a list.
+pub const SELECTED: Color = Color::argb(40, 128, 128, 128);
+
+const APP: &str = "Play198x";
+
+const O: VirtualKey = VirtualKey(0x4F);
+pub const W: VirtualKey = VirtualKey(0x57);
+pub const ESCAPE: VirtualKey = VirtualKey(0x1B);
+const F1: VirtualKey = VirtualKey(0x70);
+const F9: VirtualKey = VirtualKey(0x78);
+/// The key with `/` and `?` on it.
+const SLASH: VirtualKey = VirtualKey(0xBF);
 
 /// Shown when the code that opens files panics.
 pub const WENT_WRONG: &str = "Something went wrong inside Play198x.";
@@ -124,6 +138,19 @@ pub fn beside(
         .into()
 }
 
+/// How every window looks.
+pub fn visuals() -> WindowVisuals {
+    let visuals = WindowVisuals::new().backdrop(SystemBackdrop::Mica);
+    let icon = std::env::current_exe()
+        .ok()
+        .map(|it| it.with_file_name("play198x.ico"))
+        .filter(|it| it.exists());
+    match icon.as_ref().and_then(|it| it.to_str()) {
+        Some(icon) => visuals.icon(icon),
+        None => visuals,
+    }
+}
+
 /// One of Windows' own symbols.
 pub fn symbol(glyph: &str, size: f64) -> FontIcon {
     FontIcon::new().glyph(glyph).font_size(size)
@@ -135,10 +162,12 @@ pub fn notice(title: &str, text: &str) -> View {
         TextBlock::new()
             .text(text)
             .text_wrapping(TextWrapping::Wrap)
+            .text_alignment(TextAlignment::Center)
             .horizontal_alignment(HorizontalAlignment::Center)
     };
     StackPanel::new()
         .spacing(8.0)
+        .max_width(460.0)
         .margin(MARGIN * 2.0)
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Center)
@@ -196,7 +225,11 @@ impl Content {
             View::component::<C>(Page { file, room, space })
         }
         let view = match self {
-            Self::Nothing => Grid::new().into(),
+            Self::Nothing => notice(
+                "Open a File",
+                "Choose Open, or drop files here. Play198x plays and shows music, pictures and \
+                 animations from the Amiga, Spectrum, C64, Atari ST and more.",
+            ),
             Self::Reading => ProgressRing::new()
                 .horizontal_alignment(HorizontalAlignment::Center)
                 .vertical_alignment(VerticalAlignment::Center)
@@ -218,9 +251,30 @@ impl Content {
     }
 }
 
+/// Everything that isn't about the file itself.
+fn menu(context: &ViewContext<Window>) -> View {
+    let items = [
+        MenuItem::item(help::SHORTCUTS, "Keyboard shortcuts"),
+        MenuItem::item(help::FIRST, "Help"),
+        MenuItem::separator("about line"),
+        MenuItem::item(help::ABOUT, "About Play198x"),
+    ];
+    let chosen = context.callback(|key: Key| {
+        let topics = [help::SHORTCUTS, help::FIRST, help::ABOUT];
+        let topic = topics.into_iter().find(|it| key.as_str() == Some(it));
+        Message::Help(topic.unwrap_or(help::FIRST))
+    });
+    Button::new()
+        .content(symbol("\u{E712}", 16.0))
+        .automation_name("More")
+        .style(ButtonStyle::Subtle)
+        .menu(Menu::new(items, chosen))
+}
+
 /// What to put in a new window.
 #[derive(Clone, PartialEq)]
 pub enum Start {
+    Empty,
     File(PathBuf),
     /// A built-in click, about once a second, so that eye and ear can check the
     /// drawing against the sound.
@@ -234,6 +288,8 @@ pub struct Window {
     file: usize,
     room: Room,
     space: Space,
+    /// The dialog is open.
+    is_choosing: bool,
 }
 
 pub enum Message {
@@ -241,6 +297,15 @@ pub enum Message {
     Details,
     Scheme(ColorScheme),
     Size(WindowSize),
+    Choose,
+    /// With this window's handle, which the dialog needs.
+    Ask(isize),
+    Chosen(Vec<PathBuf>),
+    Dropped(Vec<PathBuf>),
+    /// Files from another copy of the app, or none for a new window.
+    Arrived(Vec<PathBuf>),
+    Help(&'static str),
+    Close,
 }
 
 impl Component for Window {
@@ -258,8 +323,11 @@ impl Component for Window {
                 is_dark: false,
             },
             space: Space::default(),
+            is_choosing: false,
         };
+        inbox::join(context.completion());
         match start {
+            Start::Empty => window.name = APP.to_owned(),
             Start::File(path) => window.read(path, context),
             Start::SyncCheck => {
                 window.name = "Sync check".to_owned();
@@ -269,7 +337,7 @@ impl Component for Window {
         window
     }
 
-    fn update(&mut self, message: Message, _: &ComponentContext<Self>) {
+    fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
             Message::Opened(opened) => {
                 self.content = Content::new(&self.name, *opened);
@@ -278,6 +346,34 @@ impl Component for Window {
             Message::Details => self.room.shows_details = !self.room.shows_details,
             Message::Scheme(scheme) => self.room.is_dark = matches!(scheme, ColorScheme::Dark),
             Message::Size(size) => self.room.width = size.width,
+            Message::Choose if self.is_choosing => {}
+            Message::Choose => {
+                self.is_choosing =
+                    context.run_window(|window| Message::Ask(window.as_raw() as isize));
+            }
+            Message::Ask(window) => {
+                context.spawn_background(move |_| Message::Chosen(win32::choose_files(window)));
+            }
+            Message::Chosen(files) => {
+                self.is_choosing = false;
+                self.open_all(files, context);
+            }
+            Message::Dropped(files) => self.open_all(files, context),
+            Message::Arrived(files) => {
+                if files.is_empty() {
+                    let _ = context.open_window::<Self>(Start::Empty);
+                } else {
+                    let is_reused = matches!(self.content, Content::Nothing);
+                    self.open_all(files, context);
+                    if is_reused {
+                        let _ = context.activate_window();
+                    }
+                }
+            }
+            Message::Help(topic) => help::show(topic, context),
+            Message::Close => {
+                let _ = context.close_window();
+            }
         }
     }
 
@@ -285,13 +381,19 @@ impl Component for Window {
         context.on_color_scheme(context.callback(Message::Scheme));
         context.on_window_size(context.callback(Message::Size));
         // Room for a 320-pixel picture at twice its size, beside its details.
-        context.window_visuals(
-            WindowVisuals::new()
-                .client_size(960.0, 640.0)
-                .backdrop(SystemBackdrop::Mica),
-        );
+        context.window_visuals(visuals().client_size(960.0, 640.0));
         context.window_title(&self.name);
-        let mut buttons = Vec::new();
+        let open = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .children((symbol("\u{E8E5}", 16.0), TextBlock::new().text("Open…")));
+        let open = Button::new()
+            .content(open)
+            .automation_name("Open…")
+            .style(ButtonStyle::Subtle)
+            .on_click(context.callback(|()| Message::Choose))
+            .tooltip("Open files (Ctrl+O)");
+        let mut buttons = vec![KeyedView::new("open", open)];
         if self.content.has_details() {
             let name = if self.room.shows_details {
                 "Hide details"
@@ -303,9 +405,10 @@ impl Component for Window {
                 .automation_name(name)
                 .style(ButtonStyle::Subtle)
                 .on_click(context.callback(|()| Message::Details))
-                .tooltip(name);
+                .tooltip(format!("{name} (F9)"));
             buttons.push(KeyedView::new("details", button));
         }
+        buttons.push(KeyedView::new("menu", menu(context)));
         let bar = TitleBar::new().title(&self.name).right_header(
             StackPanel::new()
                 .orientation(Orientation::Horizontal)
@@ -317,14 +420,57 @@ impl Component for Window {
             self.room,
             &self.space,
         )]);
-        Grid::new()
-            .rows([GridLength::Auto, GridLength::Star(1.0)])
-            .children((bar, content))
+        let sender = context.sender();
+        let has_details = self.content.has_details();
+        let keys = RoutedCallback::new(move |event: KeyEventInfo| {
+            let control = event.modifiers.contains(InputModifiers::CONTROL);
+            let message = match event.key {
+                O if control => Message::Choose,
+                W if control => Message::Close,
+                SLASH if control => Message::Help(help::SHORTCUTS),
+                F1 => Message::Help(help::FIRST),
+                F9 if has_details => Message::Details,
+                _ => return false,
+            };
+            sender.send(message)
+        });
+        Border::new()
+            // Files can't be dropped where there is nothing at all.
+            .background(Color::argb(0, 0, 0, 0))
+            .drop_policy(DragDropPolicy::new().storage_items(
+                DragDropAction::new(DragDropOperation::Copy).caption("Open in Play198x"),
+            ))
+            .on_drop(context.callback(|dropped| {
+                Message::Dropped(match dropped {
+                    DroppedData::StorageItems(items) => {
+                        items.into_iter().map(|it| it.path.into()).collect()
+                    }
+                    _ => Vec::new(),
+                })
+            }))
+            .on_preview_key_down(keys)
+            .content(
+                Grid::new()
+                    .rows([GridLength::Auto, GridLength::Star(1.0)])
+                    .children((bar, content)),
+            )
             .into()
     }
 }
 
 impl Window {
+    /// Open each file in a window of its own, starting with this one if it is
+    /// still empty.
+    fn open_all(&mut self, files: Vec<PathBuf>, context: &ComponentContext<Self>) {
+        for file in files {
+            if matches!(self.content, Content::Nothing) {
+                self.read(&file, context);
+            } else {
+                let _ = context.open_window::<Self>(Start::File(file));
+            }
+        }
+    }
+
     /// An animation takes a moment, because every frame is checked.
     fn read(&mut self, path: &Path, context: &ComponentContext<Self>) {
         self.name = path
