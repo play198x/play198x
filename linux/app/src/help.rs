@@ -14,6 +14,7 @@ fn topics() -> impl Iterator<Item = (&'static str, &'static str)> {
     pages.map(|page| page.split_once('\n').unwrap_or((page, "")))
 }
 
+const LICENCES: &str = "Licences";
 const TITLE: &str = "Play198x Help";
 
 /// Show the help in a window of its own, at `topic` if there is one.
@@ -29,14 +30,11 @@ pub fn show(app: &adw::Application, topic: Option<&str>) {
     let list = adw::PreferencesGroup::new();
     for (title, text) in topics() {
         pages.add(&page(title, &body(text)));
-        let row = adw::ActionRow::builder()
-            .title(title)
-            .activatable(true)
-            .action_name("navigation.push")
-            .action_target(&title.to_variant())
-            .build();
-        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-        list.add(&row);
+        list.add(&link(title));
+    }
+    if let Some(text) = licences() {
+        pages.add(&page_of(LICENCES, &text));
+        list.add(&link(LICENCES));
     }
     let contents = page(TITLE, &list);
     pages.replace(&[contents]);
@@ -53,6 +51,41 @@ pub fn show(app: &adw::Application, topic: Option<&str>) {
     window.present();
 }
 
+/// A row that goes to another page.
+fn link(title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .activatable(true)
+        .action_name("navigation.push")
+        .action_target(&title.to_variant())
+        .build();
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row
+}
+
+/// The licences of what is inside the app, which are installed beside it.
+fn licences() -> Option<String> {
+    let program = std::env::current_exe().ok()?;
+    let file = program.parent()?.join("../share/play198x/licences.txt");
+    std::fs::read_to_string(file).ok()
+}
+
+/// A long text, which a page of labels would be slow to lay out.
+fn page_of(title: &str, text: &str) -> adw::NavigationPage {
+    let view = gtk::TextView::builder()
+        .editable(false)
+        .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .top_margin(12)
+        .bottom_margin(24)
+        .left_margin(18)
+        .right_margin(18)
+        .build();
+    view.buffer().set_text(text);
+    let scroller = gtk::ScrolledWindow::builder().child(&view).build();
+    framed(title, &scroller)
+}
+
 fn page(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
     let clamp = adw::Clamp::builder()
         .maximum_size(520)
@@ -66,7 +99,11 @@ fn page(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&clamp)
         .build();
-    let view = adw::ToolbarView::builder().content(&scroller).build();
+    framed(title, &scroller)
+}
+
+fn framed(title: &str, content: &gtk::ScrolledWindow) -> adw::NavigationPage {
+    let view = adw::ToolbarView::builder().content(content).build();
     view.add_top_bar(&adw::HeaderBar::new());
     adw::NavigationPage::builder()
         .title(title)

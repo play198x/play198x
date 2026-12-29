@@ -7,11 +7,14 @@ mod film;
 mod help;
 mod keys;
 mod media;
+mod news;
 mod pattern;
 mod picture;
 mod strip;
 mod tune;
 mod window;
+
+use std::cell::Cell;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -46,6 +49,7 @@ fn main() -> glib::ExitCode {
             ));
             app.add_action(&action);
         }
+        news::set_up(app);
         app.set_accels_for_action("app.help", &["F1"]);
         app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -59,6 +63,13 @@ fn main() -> glib::ExitCode {
     });
     app.connect_open(|app, files, _| {
         window::open_all(app, files.iter().cloned(), app.active_window());
+    });
+    // Only the first copy gets here. Later ones hand it their files.
+    let is_first = Cell::new(true);
+    app.connect_window_added(move |app, _| {
+        if is_first.take() {
+            news::launched(app);
+        }
     });
     app.run()
 }

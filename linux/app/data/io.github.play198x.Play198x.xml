@@ -3,7 +3,8 @@
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <!-- Windows screen savers and certificates share these two names, so the
        contents decide. A Spectrum screen has nothing to go by except that it
-       isn't a program. -->
+       isn't a program. Flatpak leaves out these rules, so there the other
+       owners keep both names. -->
   <mime-type type="image/x-play198x-spectrum-scr">
     <comment>ZX Spectrum screen</comment>
     <glob pattern="*.scr"/>

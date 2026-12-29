@@ -8,4 +8,4 @@ Icon=io.github.play198x.Play198x
 Categories=AudioVideo;Audio;Player;GTK;GNOME;
 Keywords=mod;tracker;chiptune;sid;nsf;spc;gbs;amiga;spectrum;commodore;atari;retro;
 StartupNotify=true
-MimeType=audio/x-mod;audio/prs.sid;audio/x-play198x-spc;audio/x-play198x-sap;audio/x-play198x-nsf;audio/x-play198x-gbs;audio/x-play198x-ay;audio/x-play198x-ym;video/x-play198x-anim;image/x-ilbm;image/x-play198x-spectrum-scr;image/x-play198x-degas;image/x-play198x-neochrome;image/x-play198x-koala;application/x-amiga-disk-format;application/x-lha;
+MimeType=audio/x-mod;audio/prs.sid;audio/x-play198x-spc;audio/x-play198x-sap;application/x-thomson-sap-image;audio/x-play198x-nsf;audio/x-play198x-gbs;audio/x-play198x-ay;audio/x-play198x-ym;video/x-play198x-anim;image/x-ilbm;image/x-play198x-spectrum-scr;image/x-play198x-degas;image/x-play198x-neochrome;image/x-play198x-koala;application/x-amiga-disk-format;application/x-lha;

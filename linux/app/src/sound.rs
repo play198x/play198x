@@ -1,6 +1,7 @@
 //! Plays one tune through PulseAudio, or PipeWire standing in for it.
 
 use std::cell::Cell;
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -14,6 +15,8 @@ use pulseaudio::protocol::{
 use pulseaudio::{AsPlaybackSource, Client, ClientError, PlaybackStream};
 
 pub const SAMPLE_RATE: u32 = 48_000;
+/// What the server expects a cookie to be.
+const COOKIE_BYTES: usize = 256;
 /// Two channels of 32-bit floats.
 const FRAME_BYTES: usize = 8;
 /// How much sound waits at the server: enough to ride out a busy moment.
@@ -47,7 +50,7 @@ impl Sound {
     /// Rendering happens on the thread that talks to the server, never on the
     /// interface's.
     pub async fn open(mut source: Source, transport: Arc<Transport>) -> Result<Self, ClientError> {
-        let client = Client::from_env(c"Play198x")?;
+        let client = connect()?;
         let rendered = Arc::new(AtomicU64::new(0));
         let count = rendered.clone();
         let mut block = [0.0_f32; BLOCK * 2];
@@ -146,6 +149,17 @@ impl Reading {
         };
         self.heard + frames(since) as i64
     }
+}
+
+/// Like [`Client::from_env`], but it works where there is no cookie file, such
+/// as in a Flatpak. A server there lets us in without one, but still insists on
+/// being sent something of the right length, as PulseAudio's own library does.
+fn connect() -> Result<Client, ClientError> {
+    let socket = pulseaudio::socket_path_from_env().ok_or(ClientError::ServerUnavailable)?;
+    let socket = UnixStream::connect(socket).map_err(|_| ClientError::ServerUnavailable)?;
+    let cookie = pulseaudio::cookie_path_from_env().and_then(|it| std::fs::read(it).ok());
+    let cookie = cookie.unwrap_or_else(|| vec![0; COOKIE_BYTES]);
+    Client::new_unix(c"Play198x", socket, Some(cookie))
 }
 
 fn frames(time: Duration) -> u64 {

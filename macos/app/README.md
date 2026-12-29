@@ -57,7 +57,7 @@ download works.
 It needs six organisation secrets, with the names and steps in
 [Emu198x's signing guide](https://github.com/emu198x/emu198x/blob/main/.github/macos-signing.md).
 
-`licences.py` writes the Licences page in Help from the libraries the app
+`scripts/licences.py` writes the Licences page in Help from the libraries the app
 contains. It stops the build if one has a licence nobody has checked.
 
 ## Icon and help

@@ -14,7 +14,7 @@ help=.build/Play198x.help
 rm -rf "$help"
 cp -R Help "$help"
 pages="$help/Contents/Resources/en.lproj"
-./licences.py "$pages/licences.html"
+../../scripts/licences.py "$pages/licences.html" bridge/Cargo.toml aarch64-apple-darwin
 hiutil -I lsm -Caf "$pages/search.helpindex" "$pages"
 hiutil -I corespotlight -Caf "$pages/search.cshelpindex" "$pages"
 xcodegen generate --quiet
