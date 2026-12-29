@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'macos/app/**'
+      - 'crates/play198x-app/**'
       - 'crates/play198x-core/**'
       - 'rust-toolchain.toml'
       - 'LICENSE'
@@ -34,7 +35,6 @@ jobs:
         run: |
           cargo fmt --check --manifest-path macos/app/bridge/Cargo.toml
           cargo clippy --locked --manifest-path macos/app/bridge/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked --manifest-path macos/app/bridge/Cargo.toml
       - name: Test
         run: macos/app/build.sh test
       - name: Show where a test crashed

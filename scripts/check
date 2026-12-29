@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The single build contract for both Cargo trees in this repository.
+# The build contract for the workspace, the web shell and what the apps share.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -7,15 +7,17 @@ cd "$repo_root"
 
 web_manifest="crates/play198x-web/Cargo.toml"
 web_lockfile="crates/play198x-web/Cargo.lock"
+app_manifest="crates/play198x-app/Cargo.toml"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/check [all|format|lint-workspace|test-workspace|lockfile|test-shell|lint-shell|build-shell|prepare]
+Usage: scripts/check [all|format|lint-workspace|test-workspace|test-app|lockfile|test-shell|lint-shell|build-shell|prepare]
 
   all             Run every check and build both WebAssembly targets (default).
   format          Check formatting in the workspace and excluded web shell.
   lint-workspace  Lint the workspace with default and all feature sets.
   test-workspace  Test the workspace with default and all feature sets.
+  test-app        Check, lint and test the code the native apps share.
   lockfile        Prove the excluded web shell lockfile is current.
   test-shell      Run the web shell's wasm-bindgen tests under Node.
   lint-shell      Lint the excluded web shell.
@@ -37,6 +39,12 @@ lint_workspace() {
 test_workspace() {
   cargo test --workspace
   cargo test --workspace --all-features
+}
+
+test_app() {
+  cargo fmt --manifest-path "$app_manifest" --check
+  cargo clippy --locked --manifest-path "$app_manifest" --all-targets -- -D warnings
+  cargo test --locked --manifest-path "$app_manifest"
 }
 
 check_lockfile() {
@@ -81,6 +89,7 @@ case "$command" in
     format
     lint_workspace
     test_workspace
+    test_app
     check_lockfile
     test_shell
     lint_shell
@@ -89,6 +98,7 @@ case "$command" in
   format) format ;;
   lint-workspace) lint_workspace ;;
   test-workspace) test_workspace ;;
+  test-app) test_app ;;
   lockfile) check_lockfile ;;
   test-shell) test_shell ;;
   lint-shell) lint_shell ;;
