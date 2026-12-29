@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends libgtk-4-dev libadwaita-1-dev \
             pipewire pipewire-pulse wireplumber pulseaudio-utils \
-            xvfb xdotool imagemagick dbus-daemon adwaita-icon-theme fonts-cantarell libgl1-mesa-dri
+            xvfb xdotool imagemagick dbus-daemon adwaita-icon-theme librsvg2-common fonts-cantarell libgl1-mesa-dri
       - name: Install Rust from the repository pin
         run: rustup show
       - name: Format, lint and test
