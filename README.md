@@ -10,8 +10,8 @@ Audio (SID, AY/YM, NES, tracker formats), images (IFF/ILBM, C64 koala/hires, Spe
 opens a retro media file from a plain path, a ZIP, an LHA archive or an Amiga ADF, identifies
 it from its bytes, and hands back an image or something playable. Containers,
 PowerPacker decrunching, identification, image decoding, the ProTracker engine
-ZX Spectrum `.ay`, ROM-free callable PSID, NES `.nsf`, Game Boy `.gbs`, Atari 8-bit `.sap` and
-Atari ST `.ym` playback are all in. AY, SID, NSF, GBS, SAP and YM have separate optional features, so an image-only consumer acquires no CPU
+ZX Spectrum `.ay`, ROM-free callable PSID, NES `.nsf`, Game Boy `.gbs`, Atari 8-bit `.sap`,
+SNES `.spc` and Atari ST `.ym` playback are all in. AY, SID, NSF, GBS, SAP, SPC and YM have separate optional features, so an image-only consumer acquires no CPU
 or sound chip.
 
 `@play198x/web` is the WebAssembly build of that library, and
@@ -37,7 +37,7 @@ records the corpus and reference-player evidence.
 There's a native Mac app in [`macos/app`](macos/app/README.md):
 [download it](https://play198x.github.io),
 for Apple silicon and macOS 15 or later. It plays modules, `.ay` and SID
-tunes, NES, Game Boy and Atari ST tunes, and Atari 8-bit tunes from the next version, shows pictures and animations, and looks inside ZIPs, LHA archives and Amiga disk
+tunes, NES, Game Boy, Atari ST and Atari 8-bit tunes, and SNES tunes from the next version, shows pictures and animations, and looks inside ZIPs, LHA archives and Amiga disk
 images. Linux and Windows get their own native apps once the
 Mac one has settled; the
 [decision record](decisions/native-apps-per-platform.md) explains why. Each is

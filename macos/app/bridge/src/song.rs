@@ -6,7 +6,7 @@ use std::time::Duration;
 use play198x_core::decode;
 use play198x_core::engine::{Engine, Timing};
 use play198x_core::metadata::{
-    ay_meta, gbs_meta, module_meta, nsf_meta, sap_meta, sid_meta, ym_meta,
+    ay_meta, gbs_meta, module_meta, nsf_meta, sap_meta, sid_meta, spc_meta, ym_meta,
 };
 use play198x_core::player::ay::{AyPlayer, format as ay};
 use play198x_core::player::gbs::GbsPlayer;
@@ -18,6 +18,8 @@ use play198x_core::player::sap::SapPlayer;
 use play198x_core::player::sap::format::{self as sap, SapError};
 use play198x_core::player::sid::SidPlayer;
 use play198x_core::player::sid::format::{self as sid, Kind, SidError, SidFile};
+use play198x_core::player::spc::SpcPlayer;
+use play198x_core::player::spc::format::{self as spc, SpcError};
 use play198x_core::player::ym::{self, YmError, YmPlayer};
 use play198x_core::probe::Format;
 
@@ -31,6 +33,7 @@ pub enum Source {
     Nsf(Box<FramePump<NsfPlayer>>),
     Sap(Box<FramePump<SapPlayer>>),
     Sid(Box<FramePump<SidPlayer>>),
+    Spc(Box<FramePump<SpcPlayer>>),
     Ym(Box<FramePump<YmPlayer>>),
 }
 
@@ -196,6 +199,29 @@ pub fn open(
             }
             (Source::Sap(pump), about, index, None)
         }
+        Format::Spc => {
+            let player = SpcPlayer::new(&bytes, sample_rate).map_err(spc_message)?;
+            let meta = spc_meta(&player.file);
+            let about = About {
+                format: "SNES tune".to_owned(),
+                title: meta.title,
+                author: meta.artist,
+                comment: match (meta.game, meta.copyright) {
+                    (game, copyright) if copyright.is_empty() => game,
+                    (game, copyright) => format!("{game} ({copyright})").trim().to_owned(),
+                },
+                songs: vec![String::new()],
+                channels: 8,
+                duration: meta.length.map(|length| length + meta.fade),
+                ..About::default()
+            };
+            let end = player.ends_after();
+            let mut pump = Box::new(FramePump::new(player));
+            if let Some((length, fade)) = end {
+                pump.end_after(length, fade);
+            }
+            (Source::Spc(pump), about, 0, None)
+        }
         Format::Ym => {
             let player = YmPlayer::new(&bytes, sample_rate).map_err(ym_message)?;
             let meta = ym_meta(player.ym());
@@ -250,6 +276,11 @@ pub fn sap_opens(bytes: &[u8]) -> bool {
     sap::parse(bytes).is_ok()
 }
 
+/// Whether this is a whole SPC tune.
+pub fn spc_opens(bytes: &[u8]) -> bool {
+    spc::parse(bytes).is_ok()
+}
+
 /// Whether this is a kind of YM tune Play198x can play.
 pub fn ym_opens(bytes: &[u8]) -> bool {
     ym::parse(bytes).is_ok()
@@ -266,6 +297,14 @@ fn ym_message(error: YmError) -> String {
         ),
         _ => "This YM file is damaged.".to_owned(),
     }
+}
+
+fn spc_message(error: SpcError) -> String {
+    match error {
+        SpcError::Truncated => "This SPC file is cut short.",
+        _ => "This SPC file is damaged, or newer than Play198x knows.",
+    }
+    .to_owned()
 }
 
 fn sap_message(error: SapError) -> String {

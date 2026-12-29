@@ -13,6 +13,7 @@ mod modules;
 mod nsf;
 mod sap;
 mod sid;
+mod spc;
 mod ym;
 
 use std::fs;
@@ -59,6 +60,7 @@ pub struct Media {
     pub nsfs: Vec<(String, Vec<u8>)>,
     pub gbss: Vec<(String, Vec<u8>)>,
     pub saps: Vec<(String, Vec<u8>)>,
+    pub spcs: Vec<(String, Vec<u8>)>,
     pub yms: Vec<(String, Vec<u8>)>,
 }
 
@@ -74,6 +76,7 @@ impl Media {
             .chain(&self.nsfs)
             .chain(&self.gbss)
             .chain(&self.saps)
+            .chain(&self.spcs)
             .chain(&self.yms)
     }
 }
@@ -95,6 +98,7 @@ fn main() {
         nsfs: nsf::all(&mut seeds),
         gbss: gbs::all(&mut seeds),
         saps: sap::all(&mut seeds),
+        spcs: spc::all(&mut seeds),
         yms: ym::all(&mut seeds),
     };
     probe(&mut seeds, &media);
@@ -128,6 +132,10 @@ fn probe(seeds: &mut Seeds, media: &Media) {
     items.push((
         "sap-first-line".into(),
         play198x_core::probe::SAP_MAGIC.to_vec(),
+    ));
+    items.push((
+        "spc-first-line".into(),
+        play198x_core::probe::SPC_MAGIC.to_vec(),
     ));
     // An ANIM is named from its first twelve bytes.
     items.push(("anim-header-only".into(), b"FORM\0\0\0\x04ANIM".to_vec()));

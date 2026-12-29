@@ -11,5 +11,7 @@ pub mod game_boy;
 pub mod memory;
 #[cfg(feature = "nsf")]
 pub mod nes;
+#[cfg(feature = "spc")]
+pub mod snes;
 #[cfg(feature = "ay")]
 pub mod spectrum;

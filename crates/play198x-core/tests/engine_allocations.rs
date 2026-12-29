@@ -106,6 +106,8 @@ fn rendering_allocates_nothing() {
     gbs_render_allocates_nothing();
     #[cfg(feature = "sap")]
     sap_render_allocates_nothing();
+    #[cfg(feature = "spc")]
+    spc_render_allocates_nothing();
     #[cfg(feature = "ym")]
     ym_render_allocates_nothing();
 }
@@ -138,6 +140,41 @@ fn ym_render_allocates_nothing() {
         assert_eq!(stop_counting(), 0, "a YM render must not allocate");
     }
     assert!(buf.iter().any(|sample| sample.abs() > 0.05));
+}
+
+#[cfg(feature = "spc")]
+fn spc_render_allocates_nothing() {
+    use play198x_core::player::Player;
+    use play198x_core::player::pump::FramePump;
+    use play198x_core::player::spc::SpcPlayer;
+
+    // BRA to itself at $0200, while the first voice plays a square wave.
+    let mut bytes = vec![0u8; 0x1_0200];
+    bytes[..27].copy_from_slice(b"SNES-SPC700 Sound File Data");
+    bytes[0x26] = 0x02;
+    bytes[0x300..0x302].copy_from_slice(&[0x2f, 0xfe]);
+    bytes[0x1100..0x1104].copy_from_slice(&[0x00, 0x11, 0x00, 0x11]);
+    bytes[0x1200..0x1209].copy_from_slice(&[0xb3, 0x77, 0x77, 0x77, 0x77, 0x99, 0x99, 0x99, 0x99]);
+    for (register, value) in [
+        (0x00, 0x40),
+        (0x03, 0x04),
+        (0x07, 0x7f),
+        (0x0c, 0x7f),
+        (0x4c, 0x01),
+        (0x5d, 0x10),
+        (0x6c, 0x20),
+    ] {
+        bytes[0x1_0100 + register] = value;
+    }
+
+    let mut pump = FramePump::new(SpcPlayer::new(&bytes, 48_000).unwrap());
+    let mut buf = vec![0f32; 48_000];
+    for _ in 0..3 {
+        start_counting();
+        pump.render(&mut buf);
+        assert_eq!(stop_counting(), 0, "an SPC render must not allocate");
+    }
+    assert!(buf.iter().any(|sample| sample.abs() > 0.02));
 }
 
 #[cfg(feature = "sap")]

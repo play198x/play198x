@@ -352,6 +352,16 @@ impl Transport {
                     Status::Going
                 }
             }
+            Source::Spc(pump) => {
+                self.record(pump.as_mut(), out);
+                if pump.source().last_error().is_some() {
+                    Status::Failed
+                } else if pump.is_finished() {
+                    Status::Finished
+                } else {
+                    Status::Going
+                }
+            }
             Source::Sid(pump) => {
                 self.record(pump.as_mut(), out);
                 if pump.source().last_error().is_some() {
@@ -653,6 +663,50 @@ mod tests {
                  file Play198x can't play."
             )
         );
+    }
+
+    #[test]
+    fn a_snes_tune_reports_eight_voices_and_its_end() {
+        // BRA to itself, while the last voice plays a square wave.
+        let mut bytes = vec![0; 0x1_0200];
+        let mut put = |at: usize, data: &[u8]| bytes[at..at + data.len()].copy_from_slice(data);
+        put(0, b"SNES-SPC700 Sound File Data v0.30");
+        put(0x26, &[0x02]);
+        put(0x4e, b"A Game");
+        put(0xa9, b"1");
+        put(0x300, &[0x2f, 0xfe]);
+        put(0x1100, &[0x00, 0x11, 0x00, 0x11]);
+        put(
+            0x1200,
+            &[0xb3, 0x77, 0x77, 0x77, 0x77, 0x99, 0x99, 0x99, 0x99],
+        );
+        put(0x1_0170, &[0x40, 0x40, 0, 4, 0, 0, 0, 0x7f]);
+        put(0x1_010c, &[0x7f]);
+        put(0x1_014c, &[0x80]);
+        put(0x1_015d, &[0x10]);
+        put(0x1_016c, &[0x20]);
+
+        let song = song::open(bytes.clone().into(), Format::Spc, None, 48_000);
+        let about = song.ok().map(|it| (it.about.comment, it.about.channels));
+        assert_eq!(about, Some(("A Game".to_owned(), 8)));
+        let (transport, mut source) = play(bytes.clone(), Format::Spc, None);
+        transport.render(&mut source, &mut [0.0; 9_600]);
+        let moving = |channel| {
+            let mut wave = [0; 256];
+            transport.wave(0, channel, &mut wave);
+            wave.iter().max() > wave.iter().min()
+        };
+        assert!(moving(7) && !moving(0));
+        assert_eq!(transport.status(), 0);
+        for _ in 0..12 {
+            transport.render(&mut source, &mut [0.0; 9_600]);
+        }
+        assert_eq!(transport.status(), 1, "after a second");
+
+        bytes.truncate(0x8000);
+        assert!(!song::spc_opens(&bytes));
+        let refused = song::open(bytes.into(), Format::Spc, None, 48_000).err();
+        assert_eq!(refused.as_deref(), Some("This SPC file is cut short."));
     }
 
     #[test]

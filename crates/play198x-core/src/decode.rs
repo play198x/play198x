@@ -118,6 +118,11 @@ pub fn image(bytes: &[u8], format: Format) -> Result<Image, Error> {
             what: "a GBS tune is Game Boy code and chip data, not a picture; use `player::gbs`"
                 .to_owned(),
         }),
+        Format::Spc => Err(Error::Decode {
+            format,
+            what: "an SPC tune is SPC700 code and samples, not a picture; use `player::spc`"
+                .to_owned(),
+        }),
         Format::Sap => Err(Error::Decode {
             format,
             what: "a SAP tune is 6502 code and chip data, not a picture; use `player::sap`"

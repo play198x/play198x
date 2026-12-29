@@ -233,6 +233,46 @@ final class TuneTests: XCTestCase {
         XCTAssertEqual((0..<8).map(stereo.channelName), ["L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4"])
     }
 
+    /// A snapshot that holds a square wave on the third channel for a second,
+    /// then fades for half of one.
+    static func spc() -> Data {
+        var bytes = [UInt8](repeating: 0, count: 0x10200)
+        func put(_ at: Int, _ data: [UInt8]) { bytes.replaceSubrange(at..<at + data.count, with: data) }
+        put(0, Array("SNES-SPC700 Sound File Data v0.30".utf8))
+        put(0x26, [0x02])
+        put(0x2E, Array("Harbour".utf8))
+        put(0x4E, Array("A Game".utf8))
+        put(0xA9, Array("1\0\u{0}500".utf8))
+        put(0xB1, Array("Nobody".utf8))
+        // A branch to itself, a sample directory and the sample.
+        put(0x300, [0x2F, 0xFE])
+        put(0x1100, [0x00, 0x11, 0x00, 0x11])
+        put(0x1200, [0xB3, 0x77, 0x77, 0x77, 0x77, 0x99, 0x99, 0x99, 0x99])
+        let chip: [(Int, UInt8)] = [
+            (0x20, 0x40), (0x21, 0x40), (0x23, 0x04), (0x27, 0x7F), (0x0C, 0x7F), (0x1C, 0x7F),
+            (0x4C, 0x04), (0x5D, 0x10), (0x6C, 0x20),
+        ]
+        for (register, value) in chip { put(0x10100 + register, [value]) }
+        return Data(bytes)
+    }
+
+    @MainActor func testPlaysASNESTune() throws {
+        let tune = try openTune(Self.spc(), name: "test.spc")
+        XCTAssertEqual([tune.title, tune.author, tune.comment], ["Harbour", "Nobody", "A Game"])
+        XCTAssertEqual(tune.format, "SNES tune")
+        XCTAssertEqual([tune.info.songs, tune.info.song, tune.info.channels], [1, 0, 8])
+        XCTAssertEqual((0..<8).map(tune.channelName), (1...8).map(String.init))
+        XCTAssertEqual(tune.duration, 1.5)
+        XCTAssertFalse(tune.canSeek)
+
+        let player = TunePlayer(tune: tune)
+        tune.setPlaying(true)
+        XCTAssertGreaterThan(Self.render(tune, frames: 9_000).max() ?? 0, 0.01)
+        XCTAssertEqual(Notes.name(midi: player.position.notes.2), "")
+        _ = Self.render(tune, frames: 72_000)
+        XCTAssertEqual(tune.status, P198_STATUS_FINISHED)
+    }
+
     /// Two seconds that hold A-4 on channel B, as a YM5 tune.
     static func ym() -> Data {
         func number(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.bigEndian, Array.init) }

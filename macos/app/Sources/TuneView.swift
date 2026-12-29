@@ -388,6 +388,7 @@ private struct TuneDetails: View {
         case P198_KIND_SID: "Released"
         case P198_KIND_NSF, P198_KIND_GBS: "Copyright"
         case P198_KIND_SAP: "Date"
+        case P198_KIND_SPC: "Game"
         default: "Notes"
         }
     }

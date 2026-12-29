@@ -35,7 +35,8 @@ pub mod probe;
     feature = "gbs",
     feature = "nsf",
     feature = "sap",
-    feature = "sid"
+    feature = "sid",
+    feature = "spc"
 ))]
 pub mod host;
 pub mod player;
