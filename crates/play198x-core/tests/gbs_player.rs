@@ -178,6 +178,22 @@ fn the_first_pulse_starts_as_the_machine_leaves_it() {
 }
 
 #[test]
+fn a_rest_too_high_to_hear_is_silent() {
+    // init: loudest volume, and the highest frequency, 131 kHz. Anything left
+    // of it would be a whine.
+    let body = [
+        0x3e, 0xf0, 0xe0, 0x12, 0x3e, 0xff, 0xe0, 0x13, 0x3e, 0x87, 0xe0, 0x14, 0xc9,
+    ];
+    let mut player = GbsPlayer::new(&gbs(LOAD + 12, &body), 0, RATE).unwrap();
+    // The first frames hold the step up to the tone's middle level.
+    for _ in 0..30 {
+        player.frame().unwrap();
+    }
+    let loudest = peak(player.voice_samples(0));
+    assert!(loudest < 0.001, "{loudest}");
+}
+
+#[test]
 fn a_tune_can_have_its_own_handlers() {
     // The play routine only returns. The handlers, $40 and $48 in, set the
     // volume of the first two pulses.
