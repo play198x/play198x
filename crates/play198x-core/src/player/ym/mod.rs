@@ -16,6 +16,7 @@ use format198x_atari_st_ym::{self as format, Effect, TIMER_HZ, Timer, Ym};
 
 use crate::engine::Timing;
 use crate::player::dc::DcBlocker;
+use crate::player::downsample::{Downsampler, OVERSAMPLING};
 use crate::player::pump::{FramePump, FrameSource};
 
 const VOICES: usize = 3;
@@ -167,6 +168,10 @@ pub struct YmPlayer {
     buzzers: [Option<(u8, Clock)>; 2],
     /// Volume register values for 8-bit drums.
     volumes: [u8; 256],
+    /// The chip's output at every tick of the frame.
+    ticks: Vec<f32>,
+    /// Of the three voices, and then the mix.
+    sampler: Downsampler<{ VOICES + 1 }>,
     samples: Vec<f32>,
     filled: usize,
     dc: DcBlocker,
@@ -180,10 +185,12 @@ impl YmPlayer {
     /// See [`parse`].
     pub fn new(bytes: &[u8], sample_rate: u32) -> Result<Self, YmError> {
         let ym = parse(bytes)?;
-        // At least a sample a frame, and at most one a tick.
-        let sample_rate = sample_rate.clamp(u32::from(ym.rate), ym.clock);
+        // At least a sample a frame, and at most what the sampler can make.
+        let sample_rate = sample_rate.clamp(u32::from(ym.rate), ym.clock / OVERSAMPLING);
         let longest = longest_frame(sample_rate, ym.rate);
-        let mut chip = Ay3_8910::new(ym.clock, sample_rate, longest);
+        // A frame ends on a sample, which can be up to one late.
+        let ticks = ym.clock.div_ceil(u32::from(ym.rate)) + ym.clock.div_ceil(sample_rate);
+        let mut chip = Ay3_8910::new(ym.clock, ym.clock, ticks as usize);
         chip.set_variant(Variant::Ym2149);
         chip.record_channels(true);
         Ok(Self {
@@ -197,6 +204,8 @@ impl YmPlayer {
             drums: [None; VOICES],
             buzzers: [None; 2],
             volumes: std::array::from_fn(|loudness| nearest_volume(loudness as u8)),
+            ticks: vec![0.0; ticks as usize],
+            sampler: Downsampler::new(ym.clock, sample_rate),
             samples: vec![0.0; longest],
             filled: 0,
             dc: DcBlocker::new(sample_rate),
@@ -387,24 +396,30 @@ impl FrameSource for YmPlayer {
         self.remainder = due % rate;
         self.filled = (due / rate) as usize;
         let mut left = self.filled;
+        let mut ticks = 0;
         while left > 0 {
             self.run_timers();
             self.chip.tick();
+            ticks += 1;
             self.towards_sample += self.sample_rate;
             if self.towards_sample >= self.ym.clock {
                 self.towards_sample -= self.ym.clock;
                 left -= 1;
             }
         }
-        self.chip.end_frame(&mut self.samples[..self.filled]);
-        // The chip counts up from silence. Take the constant part away.
-        for sample in &mut self.samples[..self.filled] {
-            *sample = self.dc.filter(*sample);
-        }
-        for (voice, samples) in self.voices.iter_mut().enumerate() {
-            for (slot, &level) in samples.iter_mut().zip(self.chip.channel_samples(voice)) {
-                *slot = self.voice_dc[voice].filter(level);
+        self.chip.end_frame(&mut self.ticks[..ticks]);
+        let mut at = 0;
+        for (tick, &mix) in self.ticks[..ticks].iter().enumerate() {
+            let [a, b, c] = std::array::from_fn(|voice| self.chip.channel_samples(voice)[tick]);
+            let Some([a, b, c, mix]) = self.sampler.push([a, b, c, mix]) else {
+                continue;
+            };
+            // The chip counts up from silence. Take the constant part away.
+            self.samples[at] = self.dc.filter(mix);
+            for (voice, level) in [a, b, c].into_iter().enumerate() {
+                self.voices[voice][at] = self.voice_dc[voice].filter(level);
             }
+            at += 1;
         }
     }
 

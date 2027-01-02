@@ -82,17 +82,25 @@ fn listen(pump: &mut FramePump<YmPlayer>, frames: usize) -> Vec<f32> {
     out.into_iter().step_by(2).collect()
 }
 
-/// How often a wave rises past its middle, in hertz.
-fn pitch(wave: &[f32]) -> f32 {
+/// Where a wave rises past its middle, having been a little way below it.
+fn rises(wave: &[f32]) -> Vec<usize> {
     let (low, high) = wave.iter().fold((f32::MAX, f32::MIN), |(low, high), &it| {
         (low.min(it), high.max(it))
     });
     assert!(high - low > 0.05, "silent: {low} to {high}");
     let middle = f32::midpoint(low, high);
-    let rises = wave
-        .windows(2)
-        .filter(|it| it[0] <= middle && it[1] > middle);
-    rises.count() as f32 * RATE as f32 / wave.len() as f32
+    let mut ready = false;
+    let rises = wave.iter().enumerate().filter(|&(_, &it)| {
+        let rises = ready && it > middle;
+        ready = !rises && (ready || it < middle - (high - low) / 10.0);
+        rises
+    });
+    rises.map(|(at, _)| at).collect()
+}
+
+/// How often a wave rises, in hertz.
+fn pitch(wave: &[f32]) -> f32 {
+    rises(wave).len() as f32 * RATE as f32 / wave.len() as f32
 }
 
 fn loudest(wave: &[f32]) -> f32 {
@@ -214,11 +222,8 @@ fn a_sid_voice_switches_its_volume_on_a_timer() {
     let wave = listen(&mut pump, 48_000);
     assert_near(pitch(&wave), 400.0);
     // It is one steady wave, whatever the frame rate.
-    let rises: Vec<usize> = (1..wave.len())
-        .filter(|&at| wave[at] - wave[at - 1] > 0.15)
-        .collect();
     assert!(
-        rises
+        rises(&wave)
             .windows(2)
             .all(|it| (118..=122).contains(&(it[1] - it[0])))
     );
@@ -265,6 +270,19 @@ fn a_drum_plays_once_without_the_tone() {
     assert!(steps.count() <= 40, "two samples a step at most");
     assert_near(pitch(&wave[5_000..]), 440.1);
     assert_near(pump.source().voice_pitch(0).unwrap(), 440.1);
+}
+
+#[test]
+fn a_tone_too_high_to_hear_is_silent() {
+    // Period 0 is 125 kHz. Anything left of it would be a whine.
+    for rate in [44_100, 48_000] {
+        let bytes = Tune::new(vec![note(0); 50]).bytes();
+        let mut pump = FramePump::new(YmPlayer::new(&bytes, rate).unwrap());
+        let wave = listen(&mut pump, rate as usize);
+        // The start holds the step up to the tone's middle level.
+        let left = loudest(&wave[rate as usize / 2..]);
+        assert!(left < 0.001, "{left} at {rate}");
+    }
 }
 
 #[test]
