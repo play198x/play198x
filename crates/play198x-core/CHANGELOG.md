@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2](https://github.com/play198x/play198x/compare/play198x-core-v0.6.1...play198x-core-v0.6.2) - 2027-01-02
+
+### Fixed
+
+- leave out the drums that YM2 files don't hold
+- silence the whine in some Atari ST tunes
+- silence the whine in some Game Boy tunes
+- start the first Game Boy pulse with the right tone
+- play more Game Boy tunes at the right speed
+
 ## [0.6.1](https://github.com/play198x/play198x/compare/play198x-core-v0.6.0...play198x-core-v0.6.1) - 2026-12-29
 
 ### Added
