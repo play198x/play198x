@@ -129,8 +129,14 @@ impl GbsPlayer {
             return Err(GbsError::NoSuchSong);
         }
         let mut host = GameBoyHost::new(file.load_address, &file.data, file.is_double_speed());
-        // As the machine's own start-up code leaves the sound chip.
-        for (register, value) in [(0xff26, 0x80), (0xff24, 0x77), (0xff25, 0xf3)] {
+        // As the machine's own start-up code leaves the sound chip, but for the
+        // volume of its chime. Some tunes read back the first pulse's shape.
+        for (register, value) in [
+            (0xff26, 0x80),
+            (0xff11, 0x80),
+            (0xff24, 0x77),
+            (0xff25, 0xf3),
+        ] {
             host.write(register, value);
         }
         for (at, register) in (0xff30..=0xff3f).enumerate() {

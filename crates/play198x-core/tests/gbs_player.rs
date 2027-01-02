@@ -161,6 +161,23 @@ fn a_tune_can_ask_for_double_speed_in_its_code() {
 }
 
 #[test]
+fn the_first_pulse_starts_as_the_machine_leaves_it() {
+    // init: LDH A,($11); LDH ($12),A; LD A,$87; LDH ($14),A; RET. The shape
+    // reads back as $BF: half high, half low, and ones for what can't be read.
+    let body = [0xf0, 0x11, 0xe0, 0x12, 0x3e, 0x87, 0xe0, 0x14, 0xc9];
+    let player = GbsPlayer::new(&gbs(LOAD + 8, &body), 0, RATE);
+    let mut player = player.unwrap();
+    player.frame().unwrap();
+    let samples = player.voice_samples(0);
+    let high = samples.iter().filter(|&&it| it > 0.0).count();
+    assert!(peak(samples) > 0.1);
+    assert!(
+        high.abs_diff(samples.len() / 2) * 10 < samples.len(),
+        "{high}"
+    );
+}
+
+#[test]
 fn a_tune_can_have_its_own_handlers() {
     // The play routine only returns. The handlers, $40 and $48 in, set the
     // volume of the first two pulses.
