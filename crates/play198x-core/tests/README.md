@@ -290,6 +290,98 @@ processor.
 A tune that never fills wave memory plays whatever the machine had there, so the
 test leaves the wave channel out for those.
 
+# Atari ST tunes against AtariAudio
+
+`ym_differential.rs` compares our YM player with **AtariAudio** 1.31, by Arnaud
+Carré, who also designed the YM format. Its sound chip levels are measured from a
+real Atari ST.
+
+## Running it
+
+Build its `AtariAudio2Wav` example from https://github.com/arnaud-carre/AtariAudio,
+in `example/AtariAudio2Wav`. It only ever writes a file:
+
+```sh
+clang++ -std=c++20 -O2 -w -DNDEBUG -o AtariAudio2Wav ../../src/*.cpp ../../src/external/*.cpp ../../src/external/Musashi/*.cpp AtariAudio2Wav.cpp wavwriter.cpp
+ATARIAUDIO2WAV=/path/to/AtariAudio2Wav PLAY198X_YM=/path/to/ym cargo test --release -p play198x-core --features ym --test ym_differential -- --ignored --nocapture
+```
+
+It is `#[ignore]`d, and panics if the player or the folder is missing. No tune
+is in the repository.
+
+## What it compares
+
+A YM file is a list of register values, one set a frame, so there are no writes
+to compare: both players get them from the file. The test takes the first 1,500
+frames, silences two voices in the file itself, and plays that in both. It then
+looks at windows of about 60 ms, sorted by what the voice does in them.
+
+| Measure | Tolerance | Why |
+|---|---|---|
+| Level | 1.5 dB | less than the 2 to 4 dB between two volumes, once the usual gap at each volume is taken away |
+| Likeness, except for noise | 0.9 | covers pitch and shape, as in the Game Boy test; a short window of noise is random |
+| Level of an envelope fast enough to be a note | 4 dB | see below |
+| Likeness of such an envelope | 0.7 | see below |
+
+A voice's result is the middle of its windows, and at least 95% of voices must
+agree.
+
+The chip has 32 envelope levels, by its data sheet. AtariAudio's table has the
+16 that were measured for fixed volumes, and uses each for two steps. Worked out
+from both tables, that makes a triangle 1 to 4 dB louder and as little as 0.75
+alike, for the periods that tunes use.
+
+A SID voice, and a voice with a fast envelope, is compared without its own tone.
+The two sounds are almost the same pitch, so how they add up depends on where
+each started. The file doesn't say, and on a real machine it varies.
+
+Both sounds first lose what is below 300 Hz. A voice only goes up from silence,
+so each change of volume moves its middle, and the two players settle from that
+in different ways.
+
+## Results
+
+Measured 2027-01-02 on 259 files from modland.com: every YM2 and YM3 file there,
+every one with drums or special effects, and 150 others.
+
+| Voice | Agree |
+|---|---|
+| Tone | 533 of 541 |
+| Noise | 277 of 277 |
+| Fast envelope | 99 of 99 |
+| SID voice | 62 of 62 |
+| Digital drum | 11 of 11 |
+
+## What it found in ours
+
+- A drum in a YM2 file is only a number, because the sound was in the original
+  player. We played the voice's own tone through it, at a volume taken from that
+  number. AtariAudio has its own recordings of those drums. We don't, so ours is
+  now silent there.
+- A tone period of 0 or 1 is 125 kHz, which tunes use as a rest. Averaging over
+  each sample left a whine of it, at 19 kHz for a 48 kHz output and 7 kHz for
+  44.1 kHz. The output now has a proper low-pass filter.
+
+## Differences that are not faults
+
+- A voice with a tone period of 0 is left out. AtariAudio holds it high, and its
+  noise with it, as most programs that do this are playing samples. Ours
+  switches at 125 kHz, which is half as loud. MAME does too, and cites the data
+  sheet of Yamaha's related YM2203, where 0 is the same as 1.
+- The sine wave effect in a few YM6 files is left out. The file doesn't hold the
+  wave, and neither player has it.
+- The sync buzzer isn't covered. No file here runs one.
+
+## A difference that is ours
+
+Our sound chip is the `emu198x-gi-ay-3-8910` crate, 0.6.6. When a period
+changes, it waits for the old one to end, where AtariAudio's counters count up
+and go by the new one at once. It also leaves the first step of an envelope at
+once, where AtariAudio holds it for a full period. So a low note can start up to
+16 ms late, and a slow fade is up to 1.5 dB quieter.
+
+With a copy of the crate changed to count up, 540 of the 541 plain tones agree.
+
 # Other test files
 
 | File | Pins |
@@ -303,5 +395,6 @@ test leaves the wave channel out for those.
 | `duration.rs` | silent playthrough and loop detection |
 | `metadata.rs` | what an interface shows about a work |
 | `gbs_player.rs`, `gbs_corpus.rs` | Game Boy tunes, and a sweep over a folder of real ones |
+| `ym_player.rs`, `ym_corpus.rs` | Atari ST tunes, and a sweep over a folder of real ones |
 | `public_api.rs` | the error type's distinctions |
 | `common/mod.rs` | synthetic fixtures and the shared measurement helpers |
