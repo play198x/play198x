@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.1] - 2027-01-02
+
+### Fixed
+
+- A few Game Boy tunes that played at twice or half their speed now play at the
+  right one, and the first pulse channel starts with the right tone.
+- Game Boy and Atari ST tunes no longer whine where a channel rests at a
+  frequency too high to hear.
+- A YM2 tune's drums, which the file doesn't hold, are silent rather than a
+  wrong note.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added
