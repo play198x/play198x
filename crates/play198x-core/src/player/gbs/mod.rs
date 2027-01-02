@@ -5,6 +5,7 @@ pub mod format;
 
 use crate::host::game_boy::{CLOCK_HZ, Events, GameBoyHost, PICTURE_CLOCKS};
 use crate::player::dc::DcBlocker;
+use crate::player::downsample::{Downsampler, OVERSAMPLING};
 use crate::player::pump::{FrameSource, VOICES};
 use emu198x_nintendo_game_boy_apu::Apu;
 use format::{GbsError, GbsFile};
@@ -18,14 +19,14 @@ const INIT_BUDGET: u32 = 2 * CLOCK_HZ / 4;
 /// The two pulses, the wave channel and noise.
 const CHANNELS: usize = 4;
 
-/// The sound chip's output on its way to samples: each channel's level,
-/// averaged over the time a sample lasts.
+/// Readings of the sound chip a second: one every other clock.
+const READING_RATE: u32 = CLOCK_HZ / 2;
+
+/// The sound chip's output on its way to samples.
 struct Output {
-    sample_rate: u32,
-    /// Clocks towards the next sample, times the sample rate.
-    phase: u32,
-    sums: [u32; CHANNELS],
-    readings: u32,
+    sampler: Downsampler<CHANNELS>,
+    /// The most samples that one picture can take.
+    longest_frame: usize,
     muted: [bool; CHANNELS],
     mix: Vec<[f32; 2]>,
     mix_dc: [DcBlocker; 2],
@@ -44,10 +45,8 @@ impl Output {
     fn new(sample_rate: u32) -> Self {
         let longest = longest_frame(sample_rate);
         Self {
-            sample_rate,
-            phase: 0,
-            sums: [0; CHANNELS],
-            readings: 0,
+            sampler: Downsampler::new(READING_RATE, sample_rate),
+            longest_frame: longest,
             muted: [false; CHANNELS],
             mix: Vec::with_capacity(longest),
             mix_dc: std::array::from_fn(|_| DcBlocker::new(sample_rate)),
@@ -61,19 +60,12 @@ impl Output {
     fn take(&mut self, apu: &Apu) {
         let (pulses, others) = (apu.pcm12(), apu.pcm34());
         let levels = [pulses & 15, pulses >> 4, others & 15, others >> 4];
-        for (sum, level) in self.sums.iter_mut().zip(levels) {
-            *sum += u32::from(level);
+        for (sounding, level) in self.sounding.iter_mut().zip(levels) {
+            *sounding |= level > 0;
         }
-        self.readings += 1;
-        self.phase += 2 * self.sample_rate;
-        if self.phase < CLOCK_HZ {
+        let Some(levels) = self.sampler.push(levels.map(|it| f32::from(it) / 15.0)) else {
             return;
-        }
-        self.phase -= CLOCK_HZ;
-        let full = (15 * self.readings) as f32;
-        let levels = self.sums.map(|sum| sum as f32 / full);
-        self.sums = [0; CHANNELS];
-        self.readings = 0;
+        };
 
         let (volume, routing) = (apu.read(0xff24), apu.read(0xff25));
         let side = |shift: u8| {
@@ -87,7 +79,6 @@ impl Output {
         self.mix
             .push([self.mix_dc[0].filter(left), self.mix_dc[1].filter(right)]);
         for (channel, &level) in levels.iter().enumerate() {
-            self.sounding[channel] |= level > 0.0;
             self.voices[channel].push(self.voice_dc[channel].filter(level));
         }
     }
@@ -151,7 +142,7 @@ impl GbsPlayer {
             song,
             due: Due::default(),
             overrun: 0,
-            output: Output::new(sample_rate.clamp(1, CLOCK_HZ / 2)),
+            output: Output::new(sample_rate.clamp(1, READING_RATE / OVERSAMPLING)),
             last_error: None,
             file,
         };
@@ -280,7 +271,7 @@ impl FrameSource for GbsPlayer {
         self.song
     }
     fn longest_frame(&self) -> usize {
-        longest_frame(self.output.sample_rate)
+        self.output.longest_frame
     }
     fn voice_samples(&self, voice: usize) -> &[f32] {
         self.output.voices.get(voice).map_or(&[], Vec::as_slice)
