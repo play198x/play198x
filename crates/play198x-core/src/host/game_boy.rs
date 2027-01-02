@@ -45,6 +45,12 @@ pub struct GameBoyHost {
     timer: u32,
     /// The frequency registers of the two pulses and the wave channel.
     frequencies: [u16; 3],
+    /// Clocks since the start, which nothing resets.
+    #[cfg(test)]
+    pub now: u64,
+    /// Every write to the sound chip: when, where and what.
+    #[cfg(test)]
+    pub written: Vec<(u64, u16, u8)>,
 }
 
 impl GameBoyHost {
@@ -80,6 +86,10 @@ impl GameBoyHost {
             picture: 0,
             timer: 0,
             frequencies: [0; 3],
+            #[cfg(test)]
+            now: 0,
+            #[cfg(test)]
+            written: Vec::new(),
         }
     }
 
@@ -102,6 +112,10 @@ impl GameBoyHost {
             if self.clocks & 1 == 0 {
                 each(&self.apu);
             }
+        }
+        #[cfg(test)]
+        {
+            self.now += u64::from(clocks);
         }
         let line = self.picture / LINE_CLOCKS;
         self.picture = (self.picture + clocks) % PICTURE_CLOCKS;
@@ -202,6 +216,8 @@ impl GameBoyHost {
                 self.high[0x07] = value;
             }
             0xff10..=0xff3f => {
+                #[cfg(test)]
+                self.written.push((self.now, address, value));
                 self.apu.write(address, value);
                 let mut set = |channel: usize, mask: u16, bits: u16| {
                     let frequency = &mut self.frequencies[channel];

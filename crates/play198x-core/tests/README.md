@@ -201,7 +201,96 @@ which is scoped to libxmp. To reproduce:
 openmpt123 --quiet --no-progress --samplerate 44100 --channels 1 --render fixture.mod
 ```
 
-## Other test files
+# Game Boy tunes against gbsplay
+
+`src/player/gbs/differential.rs` compares our GBS player with **gbsplay**, an
+older one by other people. It sits beside the player, and not here, because it
+needs the log of sound chip writes that the library only keeps for its own
+tests.
+
+## Running it
+
+Build gbsplay 0.0.104 from its source, with nothing that can reach a speaker:
+
+```sh
+CC=clang ./configure --disable-i18n --disable-zlib --disable-hardening --without-test
+make gbsplay
+GBSPLAY=/path/to/gbsplay PLAY198X_GBS=/path/to/gbs cargo test --release -p play198x-core --features gbs --lib differential -- --ignored --nocapture
+```
+
+`configure --help` lists the `--disable` option for each sound output; the test
+only uses `iodumper` and `stdout`. Like the libxmp harness, this is `#[ignore]`d
+and panics if the player or the folder is missing. No tune is in the repository.
+
+## What it compares
+
+It plays 20 seconds of each tune's first song in both.
+
+| Measure | Tolerance | Why |
+|---|---|---|
+| Sound chip writes, in order | the same | both run the same code |
+| When each write happens, less the usual gap between the players | 64 clocks | 15 microseconds, which is less than a sample; 24 was the most seen |
+| The same, for a tune that asks for double speed | 3 ms | gbsplay speeds up the timer but not the processor; 2.5 ms was the most seen |
+| Level of each pulse | 0.5 dB | the chip's steps are exact, so only filters differ |
+| Level of the wave channel | 1.5 dB | gbsplay keeps bits that the hardware's volume shift drops |
+| Level of noise | 2 dB | gbsplay's is 1.1 to 1.2 dB over the theoretical level at high rates |
+| Likeness of the pulses and the wave | 0.95 | covers pitch and shape |
+
+Level and likeness are taken over windows of 30 ms, so they follow the envelope
+as well, and a channel's result is the middle of its windows. Likeness compares
+how each sound matches itself a little later, for every delay up to 400
+samples. That ignores where in its cycle a wave starts, which has no right
+answer. Noise has no likeness test, as a short window of it is random.
+
+At least 95% of channels must agree. The rest are the differences below.
+
+## Results
+
+Measured 2027-01-02 on 254 files from modland.com, of which 54 use the timer, 54
+ask for double speed in their headers, and 82 switch banks.
+
+| Measure | Agree |
+|---|---|
+| Writes, in order and on time | 244 of 244 compared |
+| Pulse 1 | 228 of 234 |
+| Pulse 2 | 230 of 234 |
+| Wave | 204 of 209 |
+| Noise | 183 of 186 |
+
+Ten files had no full comparison. In five the tune asks for a bank that the file
+doesn't have, where gbsplay reads ones and a cartridge ignores the number's
+upper bits. gbsplay won't play two, and in two more it falls behind, with the
+same writes as far as it goes. In the last the tune's own program stops the
+processor.
+
+## What it found in ours
+
+- A header with every unused bit of its timer control set, such as `$FC`, was
+  taken to ask for double speed. Those bits read as ones on a real machine, so
+  such a value is only one that was read back. The tunes played too fast.
+- A tune can ask for double speed by writing the same bit in its code. We missed
+  that, and played it too slowly.
+- The first pulse's shape register didn't start as the machine's start-up code
+  leaves it, `$BF`. Tunes that read it back or never set it had the wrong tone.
+- Some tunes rest a channel at a frequency far too high to hear. Averaging over
+  each sample left an audible whine of it, so the output now has a proper
+  low-pass filter.
+
+## Where gbsplay differs, and ours follows the hardware
+
+- It ignores the two overall volumes in `NR50`. The test divides them out of
+  ours.
+- It ignores a write to a volume register while a note plays, which changes the
+  level on a real machine. Two tunes here depend on it.
+- It is silent until a tune first writes a pulse's shape. Shape 0 is a real one,
+  with one eighth high.
+- It writes to wave memory while the channel plays. On the original Game Boy
+  that reaches the byte being played, or nothing.
+
+A tune that never fills wave memory plays whatever the machine had there, so the
+test leaves the wave channel out for those.
+
+# Other test files
 
 | File | Pins |
 |---|---|
@@ -213,5 +302,6 @@ openmpt123 --quiet --no-progress --samplerate 44100 --channels 1 --render fixtur
 | `engine_allocations.rs` | `render` allocates nothing |
 | `duration.rs` | silent playthrough and loop detection |
 | `metadata.rs` | what an interface shows about a work |
+| `gbs_player.rs`, `gbs_corpus.rs` | Game Boy tunes, and a sweep over a folder of real ones |
 | `public_api.rs` | the error type's distinctions |
 | `common/mod.rs` | synthetic fixtures and the shared measurement helpers |
