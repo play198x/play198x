@@ -286,6 +286,33 @@ fn a_tone_too_high_to_hear_is_silent() {
 }
 
 #[test]
+fn a_drum_the_file_lacks_is_silent() {
+    // YM2 gives a drum's number in place of voice 2's volume. This is drum 15,
+    // with a tone that must not be heard for the two frames it starts in.
+    let mut frames = [[0_u8; 14]; 10];
+    for (index, frame) in frames.iter_mut().enumerate() {
+        [frame[4], frame[5]] = 284_u16.to_le_bytes();
+        (frame[7], frame[13]) = (0x3B, 0xFF);
+        frame[10] = if (4..6).contains(&index) { 0x8F } else { 15 };
+    }
+    let mut bytes = b"YM2!".to_vec();
+    bytes.extend((0..14).flat_map(|register| frames.iter().map(move |it| it[register])));
+    let mut pump = FramePump::new(YmPlayer::new(&bytes, RATE).unwrap());
+    let mut heard = Vec::new();
+    let mut named = Vec::new();
+    for _ in 0..10 {
+        // A frame is 960 samples. Steps show a tone, and the filter none.
+        let wave = listen(&mut pump, 960);
+        let steps = wave.windows(2).filter(|it| (it[1] - it[0]).abs() > 0.05);
+        heard.push(steps.count() > 4);
+        named.push(pump.source().voice_pitch(2).is_some());
+    }
+    let expected = [true, true, true, true, false, false, true, true, true, true];
+    assert_eq!(heard, expected);
+    assert_eq!(named, expected);
+}
+
+#[test]
 fn seeks_to_a_frame() {
     let mut frames = vec![note(284); 100];
     frames[50..].fill(note(142));

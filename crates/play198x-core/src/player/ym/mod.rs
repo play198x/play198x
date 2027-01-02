@@ -23,6 +23,8 @@ const VOICES: usize = 3;
 const MIXER: u8 = 7;
 const VOLUME: u8 = 8;
 const SHAPE: u8 = 13;
+/// The one voice that [`Effect::MissingDrum`] is for.
+const MISSING_DRUM_VOICE: u8 = 2;
 
 /// Chip clocks to believe. Real files say 1 to 2 MHz.
 const CLOCKS: std::ops::RangeInclusive<u32> = 500_000..=8_000_000;
@@ -286,6 +288,12 @@ impl YmPlayer {
                         clock.elapsed = old.elapsed.min(clock.period - 1);
                     }
                     self.buzzers[slot] = Some((shape, clock));
+                }
+                Some(Effect::MissingDrum { .. }) => {
+                    // The volume holds the drum's number. The drum would take
+                    // the place of the voice's own sound, so leave it silent.
+                    self.mixer |= 0b1001 << MISSING_DRUM_VOICE;
+                    self.write(VOLUME + MISSING_DRUM_VOICE, 0);
                 }
                 _ => {}
             }
