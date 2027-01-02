@@ -33,7 +33,7 @@ impl GbsFile {
     /// Whether the tune wants the Game Boy Color's faster processor speed.
     #[must_use]
     pub fn is_double_speed(&self) -> bool {
-        self.timer_control & 0x80 != 0
+        asks_for_double_speed(self.timer_control)
     }
 
     /// Whether the tune has its own handlers for the screen and the timer,
@@ -43,6 +43,15 @@ impl GbsFile {
     pub fn has_handlers(&self) -> bool {
         self.timer_control & 0x78 == 0x40
     }
+}
+
+/// Whether a value for the timer control register asks for the faster speed,
+/// with its top bit.
+///
+/// The register's top five bits don't exist, and read as ones. So a file with
+/// all of them set holds a value read back from a machine, and asks nothing.
+pub(crate) fn asks_for_double_speed(timer_control: u8) -> bool {
+    timer_control & 0xb0 == 0x80
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
