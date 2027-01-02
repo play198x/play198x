@@ -45,7 +45,7 @@ pub mod ym;
     feature = "ym"
 ))]
 mod dc;
-#[cfg(feature = "gbs")]
+#[cfg(any(feature = "gbs", feature = "ym"))]
 mod downsample;
 #[cfg(any(
     feature = "gbs",
