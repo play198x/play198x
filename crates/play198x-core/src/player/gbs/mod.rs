@@ -1,6 +1,8 @@
 //! Playback for Game Boy tunes: a game's own music code, called each time the
 //! screen finishes a picture or the timer runs out.
 
+#[cfg(test)]
+mod differential;
 pub mod format;
 
 use crate::host::game_boy::{CLOCK_HZ, Events, GameBoyHost, PICTURE_CLOCKS};
