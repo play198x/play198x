@@ -2,6 +2,7 @@
 //! chip, the timer, RAM, and the tune in 16 KB banks. There is no picture, but
 //! the registers that say how far down the screen it has got still count.
 
+use crate::player::gbs::format::asks_for_double_speed;
 use emu198x_nintendo_game_boy_apu::Apu;
 use emu198x_sharp_lr35902::Sm83;
 
@@ -35,7 +36,7 @@ pub struct GameBoyHost {
     /// Whether the processor is running the tune's code. The sound chip and
     /// the timer always run.
     pub cpu_running: bool,
-    double_speed: bool,
+    pub(crate) double_speed: bool,
     /// Clocks since the start, which the divider register shows.
     clocks: u16,
     /// Clocks into the picture.
@@ -194,6 +195,12 @@ impl GameBoyHost {
             0xa000..=0xdfff => self.ram[at - 0xa000] = value,
             0xe000..=0xfdff => self.ram[at - 0xc000] = value,
             0xff04 => self.clocks = 0,
+            0xff07 => {
+                // No machine has this bit, so a tune that writes it means what
+                // a GBS header does by it.
+                self.double_speed |= asks_for_double_speed(value);
+                self.high[0x07] = value;
+            }
             0xff10..=0xff3f => {
                 self.apu.write(address, value);
                 let mut set = |channel: usize, mask: u16, bits: u16| {

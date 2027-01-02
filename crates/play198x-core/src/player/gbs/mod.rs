@@ -185,10 +185,9 @@ impl GbsPlayer {
         }
         self.output.clear();
         let mut clocks = self.overrun;
-        let per_step = if self.file.is_double_speed() { 2 } else { 4 };
         while clocks < PICTURE_CLOCKS {
             self.step();
-            clocks += per_step;
+            clocks += if self.host.double_speed { 2 } else { 4 };
         }
         self.overrun = clocks - PICTURE_CLOCKS;
         if self.host.cpu.diag_unimplemented {

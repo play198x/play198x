@@ -142,6 +142,25 @@ fn a_tune_is_called_by_the_screen_or_the_timer() {
 }
 
 #[test]
+fn a_timer_value_read_back_from_a_machine_is_not_double_speed() {
+    // The register's missing bits read as ones, so $FC is an ordinary $04.
+    let calls = calls_per_second(|it| it[0x0e..0x10].copy_from_slice(&[0xe0, 0xfc]));
+    assert!(calls.abs_diff(128) <= 2, "{calls} calls");
+}
+
+#[test]
+fn a_tune_can_ask_for_double_speed_in_its_code() {
+    // init: LD A,$84; LDH ($07),A; and then the init routine as it was.
+    let calls = calls_per_second(|it| {
+        let init = LOAD + (it.len() - 0x70) as u16;
+        it.extend([0x3e, 0x84, 0xe0, 0x07, 0xc3, 0x00, 0x3f]);
+        it[8..10].copy_from_slice(&init.to_le_bytes());
+        it[0x0e..0x10].copy_from_slice(&[0xe0, 0x04]);
+    });
+    assert!(calls.abs_diff(256) <= 2, "{calls} calls");
+}
+
+#[test]
 fn a_tune_can_have_its_own_handlers() {
     // The play routine only returns. The handlers, $40 and $48 in, set the
     // volume of the first two pulses.
